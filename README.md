@@ -1,1 +1,6 @@
-# VideoGrab-Android
+# VideoGrab Android • 1.0.0
+Native Android app with a single smart HTTPS link input, Arabic/English dark interface, platform detection, yt-dlp analysis, selected video resolution or MP3, download progress, cancel, sharing and MediaStore Downloads history. Android 10+. Use only for content you own or are authorized to download under applicable platform rules. No login, private-content bypass or DRM bypass. Source detection does not guarantee extraction. Some platforms restrict downloading; support depends on the bundled engine and network. One foreground UI task at a time; no background-service guarantee. Quality options are upper bounds, not guaranteed resolutions. No ads or payments. Debug APK is for testing; release bundle requires a persistent private signing key before distribution. This prototype has not been device-tested. 
+## Build
+GitHub Actions runs unit tests, creates a debug APK and unsigned release AAB. Requires JDK 17, Gradle 8.13, Android SDK 36.
+## Dependencies
+yt-dlp via youtubedl-android and FFmpeg (0.18.1). https://github.com/yausername/youtubedl-android (GPL-3.0); https://github.com/yt-dlp/yt-dlp. Review upstream license/source-distribution obligations before distributing binary builds. No claim of affiliation with named platforms.
