@@ -49,11 +49,40 @@ jobs:
           if [ -n "$VG_KEYSTORE_PATH" ]; then gradle --no-daemon testDebugUnitTest assembleRelease bundleRelease; else gradle --no-daemon testDebugUnitTest assembleDebug bundleRelease; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: VideoGrab-build-8
+          name: VideoGrab-build-9
           path: |
             app/build/outputs/apk/**/*.apk
             app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
+      - name: Verify APK signature and package
+        shell: bash
+        run: |
+          if [ -n "$VG_KEYSTORE_PATH" ]; then apk=app/build/outputs/apk/release/app-release.apk; else apk=app/build/outputs/apk/debug/app-debug.apk; fi
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep "package: name='com.videograb.android'"
+          echo "SMOKE_APK=$apk" >> "$GITHUB_ENV"
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android 14 installation and startup smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash ci/smoke.sh
+      - name: Save startup diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: startup-diagnostics
+          path: smoke-results/
+          if-no-files-found: ignore
       - name: Publish separate test files
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,13 +90,20 @@ jobs:
         run: |
           mkdir -p dist
           if [ -n "$VG_KEYSTORE_PATH" ]; then
-            cp app/build/outputs/apk/release/app-release.apk dist/VideoGrab-2.0.2.apk
-            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.2.aab
+            cp app/build/outputs/apk/release/app-release.apk dist/VideoGrab-2.0.3.apk
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.3.aab
             note="Release files signed with configured private key."
           else
-            cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-2.0.2.apk
-            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.2-unsigned.aab
+            cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-2.0.3.apk
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.3-unsigned.aab
             note="Debug APK and unsigned release AAB."
           fi
-          tag="v2.0.2-build${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" dist/* --target "$GITHUB_SHA" --prerelease --title "VideoGrab 2.0.2 test build" --notes "$note Queue, media tools, optional analytics/diagnostics and test ads; device testing pending. Source: this repository and upstream youtubedl-android / yt-dlp / FFmpeg (see README)."
+          tag="v2.0.3-build${GITHUB_RUN_NUMBER}"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "VideoGrab 2.0.3 test build" --notes "$note Startup smoke-tested on Android 14; physical device and live media testing pending."
+          fi
+          for attempt in 1 2 3; do
+            if gh release upload "$tag" dist/* --clobber; then exit 0; fi
+            sleep $((attempt*5))
+          done
+          exit 1
