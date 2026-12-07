@@ -32,14 +32,32 @@ jobs:
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -1)"; fi
-          ndk="$ANDROID_HOME/ndk/27.2.12479018"
-          if [ ! -d "$ndk" ]; then "$SDKMANAGER" "ndk;27.2.12479018"; fi
-          sysroot="$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib"
+          find_runtime() {
+            for root in "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib; do
+              if [ -s "$root/aarch64-linux-android/libc++_shared.so" ] && [ -s "$root/arm-linux-androideabi/libc++_shared.so" ] && [ -s "$root/x86_64-linux-android/libc++_shared.so" ]; then
+                printf '%s\n' "$root"
+              fi
+            done | sort -V | tail -1
+          }
+          sysroot="$(find_runtime)"
+          if [ -z "$sysroot" ]; then
+            for attempt in 1 2 3; do
+              echo "Installing NDK, attempt $attempt"
+              if "$SDKMANAGER" "ndk;27.2.12479018"; then
+                sysroot="$(find_runtime)"
+                if [ -n "$sysroot" ]; then break; fi
+              fi
+              sleep $((attempt * 5))
+            done
+          fi
+          if [ -z "$sysroot" ]; then echo "::error::No complete Android NDK C++ runtime found"; exit 1; fi
+          echo "Using NDK runtime: $sysroot"
           for pair in "arm64-v8a:aarch64-linux-android" "armeabi-v7a:arm-linux-androideabi" "x86_64:x86_64-linux-android"; do
             abi="${pair%%:*}"
             triple="${pair#*:}"
             mkdir -p "app/src/main/jniLibs/$abi"
             cp "$sysroot/$triple/libc++_shared.so" "app/src/main/jniLibs/$abi/"
+            test -s "app/src/main/jniLibs/$abi/libc++_shared.so"
           done
       - name: Configure optional private credentials
         env:
