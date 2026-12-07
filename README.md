@@ -12,3 +12,6 @@ Animated branded intro, improved dark UI, Arabic/English labels and RTL, languag
 
 ## 1.2.0
 Automatic analysis after link entry settles, single-line stage milestones (not measured network percentage), title/uploader/duration/thumbnail when available, actual reported YouTube resolution options and source-best selection for other platforms without intentional quality reduction. Preview opens original source for playback; image retrieval may fail independently. Download remains permission-gated. Device tests pending.
+
+## 1.3.0
+Quality buttons, nonblocking thumbnail retrieval, searchable media library with size/source/quality details for newly downloaded files, confirmed delete or remove from history, local exact-link and selected-quality duplicate detection, cancellation during MediaStore copying, and final 100% only after saving. Existing history remains compatible. Different aliases of the same source URL are not deduplicated. Device tests pending.
