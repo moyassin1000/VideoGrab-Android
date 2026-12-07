@@ -49,7 +49,7 @@ jobs:
           if [ -n "$VG_KEYSTORE_PATH" ]; then gradle --no-daemon testDebugUnitTest assembleRelease bundleRelease; else gradle --no-daemon testDebugUnitTest assembleDebug bundleRelease; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: VideoGrab-build-9
+          name: VideoGrab-build-10
           path: |
             app/build/outputs/apk/**/*.apk
             app/build/outputs/bundle/release/*.aab
@@ -90,17 +90,17 @@ jobs:
         run: |
           mkdir -p dist
           if [ -n "$VG_KEYSTORE_PATH" ]; then
-            cp app/build/outputs/apk/release/app-release.apk dist/VideoGrab-2.0.3.apk
-            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.3.aab
+            cp app/build/outputs/apk/release/app-release.apk dist/VideoGrab-2.0.4.apk
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.4.aab
             note="Release files signed with configured private key."
           else
-            cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-2.0.3.apk
-            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.3-unsigned.aab
+            cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-2.0.4.apk
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.4-unsigned.aab
             note="Debug APK and unsigned release AAB."
           fi
-          tag="v2.0.3-build${GITHUB_RUN_NUMBER}"
+          tag="v2.0.4-build${GITHUB_RUN_NUMBER}"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "VideoGrab 2.0.3 test build" --notes "$note Startup smoke-tested on Android 14; physical device and live media testing pending."
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "VideoGrab 2.0.4 test build" --notes "$note Startup smoke-tested on Android 14; physical device and live media testing pending."
           fi
           for attempt in 1 2 3; do
             if gh release upload "$tag" dist/* --clobber; then exit 0; fi
