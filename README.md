@@ -9,3 +9,6 @@ Version 1.0.1 adds visible analysis status beside the input, request cancellatio
 
 ## 1.1.0
 Animated branded intro, improved dark UI, Arabic/English labels and RTL, language and fast mode settings, engine warm-up, FFmpeg initialized only for downloads, up to 4 concurrent fragments in fast mode (supported fragmented streams only), and visible transfer speed. Actual speed and extractor compatibility depend on source and connection. No device benchmark yet.
+
+## 1.2.0
+Automatic analysis after link entry settles, single-line stage milestones (not measured network percentage), title/uploader/duration/thumbnail when available, actual reported YouTube resolution options and source-best selection for other platforms without intentional quality reduction. Preview opens original source for playback; image retrieval may fail independently. Download remains permission-gated. Device tests pending.
