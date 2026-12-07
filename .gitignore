@@ -6,3 +6,5 @@ local.properties
 .idea/
 
 app/google-services.json
+
+app/src/main/jniLibs/**/libc++_shared.so

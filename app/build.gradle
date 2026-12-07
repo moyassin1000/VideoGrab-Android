@@ -6,8 +6,9 @@ android {
         applicationId 'com.videograb.android'
         minSdk 29
         targetSdk 36
-        versionCode 10
-        versionName '2.0.4'
+        testInstrumentationRunner 'com.videograb.android.MediaSmokeRunner'
+        versionCode 11
+        versionName '2.0.5'
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
     }
     def signingPath=System.getenv('VG_KEYSTORE_PATH')
@@ -15,6 +16,7 @@ android {
         signingConfigs { production { storeFile file(signingPath); storePassword System.getenv('VG_STORE_PASSWORD'); keyAlias System.getenv('VG_KEY_ALIAS'); keyPassword System.getenv('VG_KEY_PASSWORD') } }
         buildTypes { release { signingConfig signingConfigs.production } }
     }
+    packaging { jniLibs { pickFirsts += ['**/libc++_shared.so'] } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     packaging { jniLibs { useLegacyPackaging true } }
 }

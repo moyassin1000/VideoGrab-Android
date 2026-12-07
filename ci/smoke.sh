@@ -86,3 +86,15 @@ sleep 5
 dump_ui
 assert_alive
 echo "Startup, navigation, Arabic/English toggle and relaunch passed."
+adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://example.com/test-video' -n "$pkg/.MainActivity"
+sleep 4
+dump_ui
+assert_alive
+grep -q 'press Analyze link' smoke-results/ui.xml
+if grep -q 'Analyzing…' smoke-results/ui.xml; then echo "Unexpected auto-analysis"; exit 1; fi
+echo "Manual analysis gate passed."
+if [[ "$SMOKE_APK" == *"/release/"* ]]; then adb uninstall "$pkg"; adb install app/build/outputs/apk/debug/app-debug.apk; fi
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w com.videograb.android.test/com.videograb.android.MediaSmokeRunner | tee smoke-results/media.txt
+grep -q 'MEDIA_SMOKE_PASS' smoke-results/media.txt
+if grep -q 'MEDIA_SMOKE_FAIL' smoke-results/media.txt; then exit 1; fi
