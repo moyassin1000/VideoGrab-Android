@@ -6,3 +6,6 @@ GitHub Actions runs unit tests, creates a debug APK and unsigned release AAB. Re
 yt-dlp via youtubedl-android and FFmpeg (0.18.1). https://github.com/yausername/youtubedl-android (GPL-3.0); https://github.com/yt-dlp/yt-dlp. Review upstream license/source-distribution obligations before distributing binary builds. No claim of affiliation with named platforms.
 
 Version 1.0.1 adds visible analysis status beside the input, request cancellation, timeout handling and readable engine errors. GitHub prereleases expose separate debug APK and unsigned AAB files. The bundled engine is unchanged; actual platform compatibility still requires device tests.
+
+## 1.1.0
+Animated branded intro, improved dark UI, Arabic/English labels and RTL, language and fast mode settings, engine warm-up, FFmpeg initialized only for downloads, up to 4 concurrent fragments in fast mode (supported fragmented streams only), and visible transfer speed. Actual speed and extractor compatibility depend on source and connection. No device benchmark yet.
