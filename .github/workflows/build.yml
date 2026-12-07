@@ -81,7 +81,7 @@ jobs:
           if [ -n "$VG_KEYSTORE_PATH" ]; then gradle --no-daemon testDebugUnitTest assembleRelease assembleDebug assembleDebugAndroidTest bundleRelease; else gradle --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest bundleRelease; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: VideoGrab-build-11
+          name: VideoGrab-build-12
           path: |
             app/build/outputs/apk/**/*.apk
             app/build/outputs/bundle/release/*.aab
@@ -122,17 +122,17 @@ jobs:
         run: |
           mkdir -p dist
           if [ -n "$VG_KEYSTORE_PATH" ]; then
-            cp app/build/outputs/apk/release/app-release.apk dist/VideoGrab-2.0.5.apk
-            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.5.aab
+            cp app/build/outputs/apk/release/app-release.apk dist/VideoGrab-2.0.6.apk
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.6.aab
             note="Release files signed with configured private key."
           else
-            cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-2.0.5.apk
-            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.5-unsigned.aab
+            cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-2.0.6.apk
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.6-unsigned.aab
             note="Debug APK and unsigned release AAB."
           fi
-          tag="v2.0.5-build${GITHUB_RUN_NUMBER}"
+          tag="v2.0.6-build${GITHUB_RUN_NUMBER}"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "VideoGrab 2.0.5 test build" --notes "$note Startup and local FFmpeg media tools smoke-tested on Android 14; physical device and live platform testing pending."
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "VideoGrab 2.0.6 test build" --notes "$note Startup and local FFmpeg media tools smoke-tested on Android 14; physical device and live platform testing pending."
           fi
           for attempt in 1 2 3; do
             if gh release upload "$tag" dist/* --clobber; then exit 0; fi

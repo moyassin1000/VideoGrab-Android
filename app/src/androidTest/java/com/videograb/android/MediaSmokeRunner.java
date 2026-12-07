@@ -8,6 +8,13 @@ public class MediaSmokeRunner extends Instrumentation {
  File input=new File(dir,"input.mp4");ExtraMedia.command(c,dir,Arrays.asList("-f","lavfi","-i","color=c=blue:s=160x120:r=15","-f","lavfi","-i","sine=frequency=440:sample_rate=44100","-t","1","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac",input.getAbsolutePath()));
  if(input.length()==0)throw new Exception("fixture empty");
  for(int mode=0;mode<=4;mode++){File out=new File(dir,"result"+mode+(mode==2?".mkv":mode==3?".mp3":".mp4"));ExtraMedia.transform(c,dir,mode==4?Arrays.asList(input,input):Collections.singletonList(input),mode,out);if(out.length()==0)throw new Exception("empty result "+mode);}
- result.putString("stream","\nMEDIA_SMOKE_PASS: FFmpeg startup, compression, MP4, MKV, MP3 and compatible merge\n");finish(Activity.RESULT_OK,result);
+ File portrait=new File(dir,"portrait.webm");
+ ExtraMedia.command(c,dir,Arrays.asList("-f","lavfi","-i","color=c=red:s=120x160:r=24","-t","1","-c:v","libvpx","-an",portrait.getAbsolutePath()));
+ File mixed=new File(dir,"mixed.mp4");
+ ExtraMedia.transform(c,dir,Arrays.asList(input,portrait),4,mixed);
+ ExtraMedia.command(c,dir,Arrays.asList("-v","error","-xerror","-i",mixed.getAbsolutePath(),"-map","0:v:0","-map","0:a:0","-f","null","-"));
+ MediaMetadataRetriever meta=new MediaMetadataRetriever();
+ try{meta.setDataSource(mixed.getAbsolutePath());long duration=Long.parseLong(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));if(duration<1800||duration>2600)throw new Exception("Merged duration wrong: "+duration);if(!"1280".equals(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH))||!"720".equals(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)))throw new Exception("Merged dimensions wrong");if(!"yes".equals(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)))throw new Exception("Merged audio missing");}finally{meta.release();}
+ result.putString("stream","\nMEDIA_SMOKE_PASS: FFmpeg startup, compression, MP4, MKV, MP3, compatible merge and mixed orientation/codec/frame-rate/silent merge with decode and duration validation\n");finish(Activity.RESULT_OK,result);
  }catch(Throwable ex){result.putString("stream","\nMEDIA_SMOKE_FAIL: "+android.util.Log.getStackTraceString(ex));finish(Activity.RESULT_CANCELED,result);}finally{if(dir!=null){File[] files=dir.listFiles();if(files!=null)for(File file:files)file.delete();dir.delete();}}}
 }
