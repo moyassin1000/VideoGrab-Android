@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
   String old=link==null?"":link.getText().toString();
   LinearLayout root=col();root.setBackgroundColor(BG);root.setLayoutDirection(ar?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR);
   root.setPadding(dp(16),dp(12),dp(16),dp(12));
-  root.setOnApplyWindowInsetsListener((v,in)->{android.graphics.Insets bars=in.getInsets(WindowInsets.Type.systemBars());v.setPadding(dp(16)+bars.left,dp(12)+bars.top,dp(16)+bars.right,dp(12)+bars.bottom);return in;});
+  root.setOnApplyWindowInsetsListener((v,in)->{if(android.os.Build.VERSION.SDK_INT>=30){android.graphics.Insets bars=in.getInsets(WindowInsets.Type.systemBars());v.setPadding(dp(16)+bars.left,dp(12)+bars.top,dp(16)+bars.right,dp(12)+bars.bottom);}else{v.setPadding(dp(16)+in.getSystemWindowInsetLeft(),dp(12)+in.getSystemWindowInsetTop(),dp(16)+in.getSystemWindowInsetRight(),dp(12)+in.getSystemWindowInsetBottom());}return in;});
   setContentView(root);
   LinearLayout header=row();TextView brand=label("▶  VideoGrab",25,WHITE,true);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
   header.addView(button(ar?"EN":"عربي",CARD,()->{if(!busy){ar=!ar;getPreferences(0).edit().putBoolean("ar",ar).apply();build();}}));add(root,header,0);
@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
   LinearLayout hero=card();add(hero,label(t("One link. All videos.","رابط واحد. كل الفيديوهات."),25,WHITE,true),0);
   add(hero,label(t("Paste a public video link to detect its source.","الصق رابط فيديو عام للتعرف على مصدره تلقائياً."),14,MUTED,false),8);
   LinearLayout inputRow=row();link=new EditText(this);link.setSingleLine();link.setTextColor(WHITE);link.setHintTextColor(MUTED);link.setHint("https://...");link.setTextDirection(View.TEXT_DIRECTION_LTR);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setPadding(dp(12),dp(12),dp(12),dp(12));link.setBackground(shape(INPUT,12));inputRow.addView(link,new LinearLayout.LayoutParams(0,dp(52),1));
-  inputRow.addView(button(t("Paste","لصق"),ACC,()->{android.content.ClipboardManager c=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(c.hasPrimaryClip()){CharSequence s=c.getPrimaryClip().getItemAt(0).coerceToText(this);link.setText(Platforms.extract(s.toString()));}}));add(hero,inputRow,16);
+  inputRow.addView(button(t("Paste","لصق"),ACC,()->{if(busy)return;android.content.ClipboardManager c=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(c.hasPrimaryClip()){CharSequence s=c.getPrimaryClip().getItemAt(0).coerceToText(this);link.setText(Platforms.extract(s.toString()));}}));add(hero,inputRow,16);
   platform=label(t("Platform: —","المنصة: —"),15,0xffaebaff,true);add(hero,platform,10);
   analyze=button(t("Analyze link","تحليل الرابط"),ACC,this::analyze);add(hero,analyze,12);add(content,hero,16);
   LinearLayout sources=card();add(sources,label(t("Automatic detection","التعرف التلقائي"),16,WHITE,true),0);add(sources,label("YouTube  •  Facebook  •  Instagram  •  TikTok\nVimeo  •  X  •  Reddit  •  Web",14,MUTED,false),8);add(content,sources,12);
