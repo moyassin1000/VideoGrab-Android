@@ -27,12 +27,31 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - run: gradle --no-daemon testDebugUnitTest assembleDebug bundleRelease
+      - name: Configure optional private credentials
+        env:
+          KEY_B64: ${{ secrets.VG_KEYSTORE_B64 }}
+          FIREBASE_B64: ${{ secrets.VG_FIREBASE_JSON_B64 }}
+        shell: bash
+        run: |
+          if [ -n "$KEY_B64" ]; then
+            printf '%s' "$KEY_B64" | base64 -d > "$RUNNER_TEMP/videograb.jks"
+            chmod 600 "$RUNNER_TEMP/videograb.jks"
+            echo "VG_KEYSTORE_PATH=$RUNNER_TEMP/videograb.jks" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$FIREBASE_B64" ]; then printf '%s' "$FIREBASE_B64" | base64 -d > app/google-services.json; fi
+      - name: Build APK and AAB
+        env:
+          VG_STORE_PASSWORD: ${{ secrets.VG_STORE_PASSWORD }}
+          VG_KEY_ALIAS: ${{ secrets.VG_KEY_ALIAS }}
+          VG_KEY_PASSWORD: ${{ secrets.VG_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [ -n "$VG_KEYSTORE_PATH" ]; then gradle --no-daemon testDebugUnitTest assembleRelease bundleRelease; else gradle --no-daemon testDebugUnitTest assembleDebug bundleRelease; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: VideoGrab-build-7
+          name: VideoGrab-build-8
           path: |
-            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/**/*.apk
             app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
       - name: Publish separate test files
@@ -41,7 +60,14 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-2.0.1.apk
-          cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.1-unsigned.aab
-          tag="v2.0.1-build${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" dist/VideoGrab-2.0.1.apk dist/VideoGrab-2.0.1-unsigned.aab --target "$GITHUB_SHA" --prerelease --title "VideoGrab 2.0.1 test build" --notes "Debug APK for testing; unsigned AAB requires release signing. Queue, media tools, optional test AdMob and Play Billing, themes and in-app player; device testing pending. Source: this repository and upstream youtubedl-android / yt-dlp / FFmpeg (see README)."
+          if [ -n "$VG_KEYSTORE_PATH" ]; then
+            cp app/build/outputs/apk/release/app-release.apk dist/VideoGrab-2.0.2.apk
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.2.aab
+            note="Release files signed with configured private key."
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-2.0.2.apk
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.2-unsigned.aab
+            note="Debug APK and unsigned release AAB."
+          fi
+          tag="v2.0.2-build${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --prerelease --title "VideoGrab 2.0.2 test build" --notes "$note Queue, media tools, optional analytics/diagnostics and test ads; device testing pending. Source: this repository and upstream youtubedl-android / yt-dlp / FFmpeg (see README)."
