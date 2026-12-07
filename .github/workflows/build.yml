@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,8 +30,18 @@ jobs:
       - run: gradle --no-daemon testDebugUnitTest assembleDebug bundleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: VideoGrab-build-1
+          name: VideoGrab-build-2
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
+      - name: Publish separate test files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-1.0.1.apk
+          cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-1.0.1-unsigned.aab
+          tag="v1.0.1-build${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" dist/VideoGrab-1.0.1.apk dist/VideoGrab-1.0.1-unsigned.aab --target "$GITHUB_SHA" --prerelease --title "VideoGrab 1.0.1 test build" --notes "Debug APK for testing; unsigned AAB requires release signing. Analysis status, diagnostics and cancellation improved; device testing pending. Source: this repository and upstream youtubedl-android / yt-dlp / FFmpeg (see README)."

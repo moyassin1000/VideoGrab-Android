@@ -23,7 +23,7 @@ import kotlin.Unit;
 public class MainActivity extends Activity {
  private final int BG=0xff101525, CARD=0xff1c2740, INPUT=0xff121c30, ACC=0xff7185ff, WHITE=0xfff3f6ff, MUTED=0xffa4b3cc;
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
- private LinearLayout content,history; private EditText link; private TextView platform,status,preview;
+ private LinearLayout content,history; private TextView analysisStatus; private ProgressBar analysisProgress; private final android.os.Handler ui=new android.os.Handler(android.os.Looper.getMainLooper()); private volatile String analysisId=null; private volatile boolean analysisTimeout=false; private EditText link; private TextView platform,status,preview;
  private Button analyze,download,cancel; private Spinner quality; private ProgressBar progress; private CheckBox rights;
  private boolean ar, busy=false; private volatile boolean canceled=false; private volatile String processId=null;
  private String analyzedUrl="",videoTitle=""; private JSONArray records=new JSONArray();
@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
   LinearLayout inputRow=row();link=new EditText(this);link.setSingleLine();link.setTextColor(WHITE);link.setHintTextColor(MUTED);link.setHint("https://...");link.setTextDirection(View.TEXT_DIRECTION_LTR);link.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);link.setPadding(dp(12),dp(12),dp(12),dp(12));link.setBackground(shape(INPUT,12));inputRow.addView(link,new LinearLayout.LayoutParams(0,dp(52),1));
   inputRow.addView(button(t("Paste","لصق"),ACC,()->{if(busy)return;android.content.ClipboardManager c=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(c.hasPrimaryClip()){CharSequence s=c.getPrimaryClip().getItemAt(0).coerceToText(this);link.setText(Platforms.extract(s.toString()));}}));add(hero,inputRow,16);
   platform=label(t("Platform: —","المنصة: —"),15,0xffaebaff,true);add(hero,platform,10);
-  analyze=button(t("Analyze link","تحليل الرابط"),ACC,this::analyze);add(hero,analyze,12);add(content,hero,16);
+  analyze=button(t("Analyze link","تحليل الرابط"),ACC,this::analyze);add(hero,analyze,12);analysisProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);analysisProgress.setIndeterminate(true);analysisProgress.setVisibility(View.GONE);add(hero,analysisProgress,8);analysisStatus=label(t("Paste a link and tap Analyze","الصق الرابط ثم اضغط تحليل"),14,MUTED,false);analysisStatus.setTextIsSelectable(true);add(hero,analysisStatus,8);Button stop=button(t("Cancel analysis","إلغاء التحليل"),INPUT,()->{String id=analysisId;if(id!=null){canceled=true;analysisStatus.setText(t("Canceling…","جارٍ الإلغاء…"));stopEngine(id);}});add(hero,stop,8);add(content,hero,16);
   LinearLayout sources=card();add(sources,label(t("Automatic detection","التعرف التلقائي"),16,WHITE,true),0);add(sources,label("YouTube  •  Facebook  •  Instagram  •  TikTok\nVimeo  •  X  •  Reddit  •  Web",14,MUTED,false),8);add(content,sources,12);
   LinearLayout options=card();preview=label(t("Ready for a link","جاهز لاستقبال الرابط"),16,WHITE,true);add(options,preview,0);
   quality=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,qualities);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);quality.setAdapter(adapter);add(options,quality,12);
@@ -67,7 +67,7 @@ public class MainActivity extends Activity {
   download=button(t("↓  Download","↓  تحميل"),ACC,this::download);add(options,download,10);
   progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(100);progress.setProgressTintList(ColorStateList.valueOf(ACC));add(options,progress,14);
   status=label(t("Idle","في الانتظار"),13,MUTED,false);status.setMaxLines(4);add(options,status,8);
-  cancel=button(t("Cancel","إلغاء"),0xff34425d,()->{canceled=true;String id=processId;if(id!=null)YoutubeDL.INSTANCE.destroyProcessById(id);status.setText(t("Cancel requested","جارٍ الإلغاء"));});cancel.setEnabled(false);add(options,cancel,8);
+  cancel=button(t("Cancel","إلغاء"),0xff34425d,()->{canceled=true;String id=processId;if(id!=null)YoutubeDL.INSTANCE.destroyProcessById(id);status.setText(t("Cancel requested","جارٍ الإلغاء"));if(analysisId!=null)analysisStatus.setText(t("Canceling…","جارٍ الإلغاء…"));});cancel.setEnabled(false);add(options,cancel,8);
   add(content,options,12);
   history=card();add(content,history,12);renderHistory();
   link.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){String p=Platforms.detect(s.toString());platform.setText(t("Platform: ","المنصة: ")+(p.isEmpty()?"—":p));analyzedUrl="";videoTitle="";preview.setText(t("Ready for a link","جاهز لاستقبال الرابط"));}public void afterTextChanged(Editable e){}});
@@ -76,14 +76,29 @@ public class MainActivity extends Activity {
  }
  private String valid(){
   String url=Platforms.extract(link.getText().toString());
-  if(url.isEmpty()||!url.toLowerCase(Locale.ROOT).startsWith("https://")){link.setError(t("Enter a valid HTTPS link","أدخل رابط HTTPS صالحاً"));return null;}
+  if(url.isEmpty()||!url.toLowerCase(Locale.ROOT).startsWith("https://")){String msg=t("Enter a valid HTTPS link","أدخل رابط HTTPS صالحاً");link.setError(msg);analysisStatus.setText(msg);Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();return null;}
   return url;
  }
- private void state(boolean b,boolean canCancel){busy=b;analyze.setEnabled(!b);download.setEnabled(!b);link.setEnabled(!b);quality.setEnabled(!b);cancel.setEnabled(b&&canCancel);}
+ private void state(boolean b,boolean canCancel){busy=b;analyze.setEnabled(!b);download.setEnabled(!b);link.setEnabled(!b);quality.setEnabled(!b);cancel.setEnabled(b&&canCancel);analyze.setText(b&&analysisId!=null?t("Analyzing…","جارٍ التحليل…"):t("Analyze link","تحليل الرابط"));}
  private void init()throws Exception {YoutubeDL.INSTANCE.init(getApplicationContext());FFmpeg.INSTANCE.init(getApplicationContext());}
+ private void stopEngine(String id){try{YoutubeDL.INSTANCE.destroyProcessById(id);}catch(Exception ignored){}}
+ private String errorText(Throwable e){String s=e.getMessage();if(s==null||s.trim().isEmpty())s=e.getClass().getSimpleName();s=s.replaceAll("https?://[^\\s]+","[URL]").replaceAll("[\\r\\n]+"," ");return s.length()>380?s.substring(0,380)+"…":s;}
+ private void finishAnalysis(String id,String message,boolean success){if(!id.equals(analysisId))return;analysisId=null;processId=null;analysisProgress.setVisibility(View.GONE);analysisStatus.setTextColor(success?0xff83e6bd:0xffffb7a7);analysisStatus.setText(message);status.setText(message);state(false,false);}
  private void analyze(){
-  if(busy)return;String url=valid();if(url==null)return;state(true,false);status.setText(t("Analyzing…","جارٍ تحليل الرابط…"));progress.setProgress(0);
-  worker.execute(()->{try{init();YoutubeDLRequest r=new YoutubeDLRequest(url);r.addOption("--no-playlist");r.addOption("--socket-timeout","20");String title=YoutubeDL.INSTANCE.getInfo(r).getTitle();runOnUiThread(()->{analyzedUrl=url;videoTitle=title==null?"Video":title;preview.setText(videoTitle);status.setText(t("Ready. Select quality.","تم التحليل. اختر الجودة."));state(false,false);});}catch(Exception e){runOnUiThread(()->{status.setText(t("Analysis failed. Source may be unavailable.","تعذر التحليل. قد يكون المصدر غير متاح."));state(false,false);});}});
+  if(busy)return;String url=valid();if(url==null)return;
+  ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(link.getWindowToken(),0);link.clearFocus();
+  String id=UUID.randomUUID().toString();analysisId=id;processId=id;canceled=false;analysisTimeout=false;state(true,true);
+  analysisStatus.setTextColor(MUTED);analysisStatus.setText(t("Initializing video engine…","جارٍ تشغيل محرك الفيديو…"));analysisProgress.setVisibility(View.VISIBLE);status.setText(t("Analyzing…","جارٍ تحليل الرابط…"));progress.setProgress(0);
+  ui.postDelayed(()->{if(id.equals(analysisId)){analysisTimeout=true;canceled=true;analysisStatus.setText(t("Request timed out. Stopping engine…","انتهت مهلة الاتصال. جارٍ إيقاف المحرك…"));stopEngine(id);}},60000);
+  worker.execute(()->{try{
+    init();if(canceled)throw new InterruptedException();
+    runOnUiThread(()->{if(id.equals(analysisId))analysisStatus.setText(t("Contacting ","جارٍ الاتصال بـ ")+Platforms.detect(url)+"…");});
+    YoutubeDLRequest r=new YoutubeDLRequest(url);r.addOption("--no-playlist");r.addOption("--socket-timeout","12");r.addOption("--retries","1");r.addOption("--extractor-retries","1");r.addOption("--skip-download");r.addOption("--dump-single-json");r.addOption("--no-warnings");
+    String output=YoutubeDL.INSTANCE.execute(r,id,(p,eta,line)->{if(canceled)stopEngine(id);return Unit.INSTANCE;}).getOut();
+    if(canceled)throw new InterruptedException();
+    JSONObject info=new JSONObject(output.trim());String title=info.optString("title",t("Video","فيديو"));
+    runOnUiThread(()->{if(!id.equals(analysisId))return;analyzedUrl=url;videoTitle=title;preview.setText(title);finishAnalysis(id,t("Found: ","تم العثور على: ")+title,true);});
+  }catch(Throwable e){String detail=errorText(e);runOnUiThread(()->{if(!id.equals(analysisId))return;String msg=analysisTimeout?t("Analysis timed out. Try another link or network.","انتهت مهلة التحليل. جرب رابطاً أو شبكة أخرى."):canceled?t("Analysis canceled","تم إلغاء التحليل"):t("Analysis failed: ","فشل التحليل: ")+detail;preview.setText(t("No verified video found","لم يتم التحقق من الفيديو"));finishAnalysis(id,msg,false);});}});
  }
  private void download(){
   if(busy)return;String url=valid();if(url==null)return;if(!rights.isChecked()){rights.setError(t("Permission required","يلزم تأكيد الإذن"));return;}
@@ -97,7 +112,7 @@ public class MainActivity extends Activity {
     if(canceled)throw new InterruptedException();File[] fs=dir.listFiles((d,n)->n.endsWith(audio?".mp3":".mp4"));if(fs==null||fs.length==0)throw new IOException("No media file");
     for(File f:fs){Uri uri=save(f,audio);String name=f.getName();runOnUiThread(()->{try{JSONObject item=new JSONObject();item.put("name",name);item.put("uri",uri.toString());item.put("type",audio?"audio/mpeg":"video/mp4");records.put(item);getPreferences(0).edit().putString("records",records.toString()).apply();renderHistory();}catch(Exception ignored){}});}
     runOnUiThread(()->{progress.setProgress(100);status.setText(t("Saved to Downloads / VideoGrab","تم الحفظ في Downloads / VideoGrab"));state(false,false);});
-  }catch(Exception e){runOnUiThread(()->{status.setText(canceled?t("Canceled","تم الإلغاء"):t("Download failed. Check link, connection, or format.","فشل التحميل. تحقق من الرابط والاتصال والجودة."));state(false,false);});}finally{processId=null;File[] f=dir.listFiles();if(f!=null)for(File x:f)x.delete();dir.delete();}});
+  }catch(Throwable e){String detail=errorText(e);runOnUiThread(()->{status.setText(canceled?t("Canceled","تم الإلغاء"):t("Download failed: ","فشل التحميل: ")+detail);state(false,false);});}finally{processId=null;File[] f=dir.listFiles();if(f!=null)for(File x:f)x.delete();dir.delete();}});
  }
  private Uri save(File f,boolean audio)throws Exception{
   ContentValues v=new ContentValues();v.put(MediaStore.MediaColumns.DISPLAY_NAME,f.getName());v.put(MediaStore.MediaColumns.MIME_TYPE,audio?"audio/mpeg":"video/mp4");v.put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/VideoGrab");v.put(MediaStore.MediaColumns.IS_PENDING,1);
