@@ -1,0 +1,11 @@
+package com.videograb.android;
+import android.content.*;import android.net.Uri;import android.provider.MediaStore;import org.json.*;import java.io.*;import java.util.*;
+final class LibraryStore {
+ static android.content.SharedPreferences prefs(Context c){return c.getSharedPreferences("MainActivity",0);}
+ static synchronized JSONArray read(Context c){try{return new JSONArray(prefs(c).getString("records","[]"));}catch(Exception e){return new JSONArray();}}
+ static synchronized void append(Context c,JSONObject item){JSONArray a=read(c);a.put(item);prefs(c).edit().putString("records",a.toString()).apply();}
+ static synchronized void remove(Context c,String uri){JSONArray a=read(c);for(int i=a.length()-1;i>=0;i--){JSONObject x=a.optJSONObject(i);if(x!=null&&uri.equals(x.optString("uri")))a.remove(i);}prefs(c).edit().putString("records",a.toString()).apply();}
+ static String mime(String n){String ext=n.substring(n.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);switch(ext){case "mp3":return "audio/mpeg";case "m4a":return "audio/mp4";case "webm":return "video/webm";case "mkv":return "video/x-matroska";case "mov":return "video/quicktime";case "jpg":return "image/jpeg";case "3gp":return "video/3gpp";case "avi":return "video/x-msvideo";case "flv":return "video/x-flv";case "ts":return "video/mp2t";default:return "video/mp4";}}
+ interface Stop {boolean stopped();}
+ static Uri save(Context c,File f,String name,Stop stop)throws Exception{ContentValues v=new ContentValues();v.put(MediaStore.MediaColumns.DISPLAY_NAME,name);v.put(MediaStore.MediaColumns.MIME_TYPE,mime(name));v.put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/VideoGrab");v.put(MediaStore.MediaColumns.IS_PENDING,1);Uri u=c.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,v);if(u==null)throw new IOException("Storage unavailable");try(InputStream in=new FileInputStream(f);OutputStream out=c.getContentResolver().openOutputStream(u)){if(out==null)throw new IOException("Storage unavailable");byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1){if(stop.stopped())throw new InterruptedIOException("Stopped");out.write(buf,0,n);}}catch(Exception e){c.getContentResolver().delete(u,null,null);throw e;}v.clear();v.put(MediaStore.MediaColumns.IS_PENDING,0);c.getContentResolver().update(u,v,null,null);return u;}
+}

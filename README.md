@@ -15,3 +15,6 @@ Automatic analysis after link entry settles, single-line stage milestones (not m
 
 ## 1.3.0
 Quality buttons, nonblocking thumbnail retrieval, searchable media library with size/source/quality details for newly downloaded files, confirmed delete or remove from history, local exact-link and selected-quality duplicate detection, cancellation during MediaStore copying, and final 100% only after saving. Existing history remains compatible. Different aliases of the same source URL are not deduplicated. Device tests pending.
+
+## 2.0.0
+Foreground data-sync service, up to two jobs, persistent queue, pause/resume/retry for resumable sources, Wi-Fi-only setting, notifications, home/queue/tools/files/settings navigation, local trim (keyframe-aligned), mute, M4A extraction and JPG frame export on compatible Android codecs. No full device test yet; Android background time limits apply. Jobs interrupted by OS termination require manual resume. Source restrictions and network limitations still apply. Monetization, full re-encoding and production signing are separate follow-up work.

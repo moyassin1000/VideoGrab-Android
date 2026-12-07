@@ -30,7 +30,7 @@ jobs:
       - run: gradle --no-daemon testDebugUnitTest assembleDebug bundleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: VideoGrab-build-5
+          name: VideoGrab-build-6
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/bundle/release/*.aab
@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-1.3.0.apk
-          cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-1.3.0-unsigned.aab
-          tag="v1.3.0-build${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" dist/VideoGrab-1.3.0.apk dist/VideoGrab-1.3.0-unsigned.aab --target "$GITHUB_SHA" --prerelease --title "VideoGrab 1.3.0 test build" --notes "Debug APK for testing; unsigned AAB requires release signing. Selectable quality cards, nonblocking artwork, searchable file library, duplicate check and improved download saving; device testing pending. Source: this repository and upstream youtubedl-android / yt-dlp / FFmpeg (see README)."
+          cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-2.0.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.0-unsigned.aab
+          tag="v2.0.0-build${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" dist/VideoGrab-2.0.0.apk dist/VideoGrab-2.0.0-unsigned.aab --target "$GITHUB_SHA" --prerelease --title "VideoGrab 2.0.0 test build" --notes "Debug APK for testing; unsigned AAB requires release signing. Foreground download manager, parallel queue, pause/resume, local media tools and new tabs; device testing pending. Source: this repository and upstream youtubedl-android / yt-dlp / FFmpeg (see README)."
