@@ -103,7 +103,7 @@ jobs:
           if [ -n "$VG_KEYSTORE_PATH" ]; then gradle --no-daemon -PvgSideload=true testDebugUnitTest assembleRelease assembleDebug assembleDebugAndroidTest; else gradle --no-daemon -PvgSideload=true testDebugUnitTest assembleDebug assembleDebugAndroidTest; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: VideoGrab-build-16
+          name: VideoGrab-build-17
           path: |
             app/build/outputs/apk/**/*.apk
             app/build/outputs/bundle/release/*.aab
@@ -151,13 +151,13 @@ jobs:
           else
             variant=debug; task=assembleDebug; apk=app-debug.apk
           fi
-          cp "app/build/outputs/apk/$variant/$apk" dist/VideoGrab-3.0.0.apk
+          cp "app/build/outputs/apk/$variant/$apk" dist/VideoGrab-3.1.0.apk
           for abi in arm64-v8a armeabi-v7a x86_64; do
             gradle --no-daemon -PvgSideload=true -PvgAbi="$abi" "$task"
             src="app/build/outputs/apk/$variant/$apk"
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$src"
             "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$src" | grep "native-code: '$abi'"
-            cp "$src" "dist/VideoGrab-3.0.0-$abi.apk"
+            cp "$src" "dist/VideoGrab-3.1.0-$abi.apk"
           done
       - name: Publish permanently signed APK and AAB
         if: env.VG_EXPECTED_CERT != ''
@@ -167,10 +167,10 @@ jobs:
         run: |
           mkdir -p dist
           if [ -n "$VG_KEYSTORE_PATH" ]; then
-            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-3.0.0.aab
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-3.1.0.aab
             note="Release files signed with configured private key."
           else
-            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-3.0.0-unsigned.aab
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-3.1.0-unsigned.aab
             note="Debug APK and unsigned release AAB."
           fi
           test -n "$VG_EXPECTED_CERT"
@@ -178,13 +178,13 @@ jobs:
             actual=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
             [ "$actual" = "$VG_EXPECTED_CERT" ] || { echo "::error::APK fingerprint mismatch: $apk"; exit 1; }
           done
-          jarsigner -verify dist/VideoGrab-3.0.0.aab
-          aab_cert=$(keytool -printcert -jarfile dist/VideoGrab-3.0.0.aab | awk '/SHA256:/{gsub(":","",$2); print tolower($2); exit}')
+          jarsigner -verify dist/VideoGrab-3.1.0.aab
+          aab_cert=$(keytool -printcert -jarfile dist/VideoGrab-3.1.0.aab | awk '/SHA256:/{gsub(":","",$2); print tolower($2); exit}')
           [ "$aab_cert" = "$VG_EXPECTED_CERT" ] || { echo "::error::AAB fingerprint mismatch"; exit 1; }
-          tag="v3.0.0-build${GITHUB_RUN_NUMBER}"
-          python3 ci/update_manifest.py 3.0.0 16 "$tag" "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          tag="v3.1.0-build${GITHUB_RUN_NUMBER}"
+          python3 ci/update_manifest.py 3.1.0 17 "$tag" "$ANDROID_HOME/build-tools/35.0.0/apksigner"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "VideoGrab 3.0.0 test build" --notes "$note Permanent certificate SHA-256: $VG_EXPECTED_CERT. Per-ABI APKs and signed AAB; physical-device migration and delta installation pending."
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "VideoGrab 3.1.0 test build" --notes "$note Permanent certificate SHA-256: $VG_EXPECTED_CERT. Per-ABI APKs and signed AAB; physical-device migration and delta installation pending."
           fi
           for attempt in 1 2 3; do
             if gh release upload "$tag" dist/* --clobber; then exit 0; fi
