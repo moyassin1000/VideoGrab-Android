@@ -1,0 +1,58 @@
+package com.videograb.android;
+import android.app.*;import android.content.*;import android.content.pm.*;import android.net.Uri;import android.os.Build;import android.provider.Settings;import android.widget.*;import androidx.core.content.FileProvider;import org.json.*;import java.io.*;import java.net.*;import java.security.*;import java.util.*;import java.util.concurrent.*;
+final class UpdateCenter {
+ private static final String ROOT="https://github.com/moyassin1000/VideoGrab-Android/releases/";
+ private static final String API="https://api.github.com/repos/moyassin1000/VideoGrab-Android/releases?per_page=15";
+ private static final ExecutorService worker=Executors.newSingleThreadExecutor();
+ private static boolean busy;
+ private static String t(boolean ar,String en,String aa){return ar?aa:en;}
+ private static boolean alive(Activity a){return !a.isFinishing()&&!a.isDestroyed();}
+ private static void done(Activity a,ProgressDialog p,Runnable next){a.runOnUiThread(()->{busy=false;if(!alive(a))return;p.dismiss();next.run();});}
+ private static boolean enabled(Activity a){try{PackageInfo p=a.getPackageManager().getPackageInfo(a.getPackageName(),PackageManager.GET_PERMISSIONS);return p.requestedPermissions!=null&&Arrays.asList(p.requestedPermissions).contains("android.permission.REQUEST_INSTALL_PACKAGES")&&!"com.android.vending".equals(a.getPackageManager().getInstallerPackageName(a.getPackageName()));}catch(Exception e){return false;}}
+ static void open(Activity a,boolean ar){
+  if(!enabled(a)){try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("market://details?id="+a.getPackageName())));}catch(Exception e){Toast.makeText(a,t(ar,"Use your app store for updates","حدّث التطبيق من متجر التطبيقات"),Toast.LENGTH_LONG).show();}return;}
+  if(busy)return;busy=true;ProgressDialog p=new ProgressDialog(a);p.setMessage(t(ar,"Checking updates…","جارٍ البحث عن تحديث…"));p.setCancelable(false);p.show();
+  worker.execute(()->{try{
+   PackageInfo installed=a.getPackageManager().getPackageInfo(a.getPackageName(),PackageManager.GET_SIGNING_CERTIFICATES);
+   String cert=certificate(installed);File base=new File(a.getApplicationInfo().sourceDir);
+   JSONArray releases=new JSONArray(read(API));JSONObject manifest=null;
+   for(int i=0;i<releases.length()&&manifest==null;i++){JSONObject r=releases.getJSONObject(i);if(r.optBoolean("draft"))continue;JSONArray assets=r.optJSONArray("assets");if(assets==null)continue;for(int j=0;j<assets.length();j++){JSONObject x=assets.getJSONObject(j);if("update.json".equals(x.optString("name"))){String u=x.getString("browser_download_url");requireAsset(u);manifest=new JSONObject(read(u));break;}}}
+   if(manifest==null)throw new IOException("No update manifest published");
+   long version=manifest.getLong("versionCode");if(version<=installed.getLongVersionCode()){done(a,p,()->message(a,ar,t(ar,"You're up to date","أنت تستخدم أحدث إصدار")));return;}
+   JSONArray assets=manifest.getJSONArray("assets");JSONObject choice=null;
+   for(String abi:Build.SUPPORTED_ABIS){for(int i=0;i<assets.length();i++){JSONObject x=assets.getJSONObject(i);if(abi.equals(x.optString("abi"))&&cert.equalsIgnoreCase(x.optString("cert"))){choice=x;break;}}if(choice!=null)break;}
+   if(choice==null){for(int i=0;i<assets.length();i++){JSONObject x=assets.getJSONObject(i);if("universal".equals(x.optString("abi"))&&cert.equalsIgnoreCase(x.optString("cert"))){choice=x;break;}}}
+   if(choice==null)throw new IOException(t(ar,"No update signed with the installed certificate. Do not uninstall the app; use a matching signed release.","لا يوجد تحديث بنفس توقيع النسخة المثبتة. لا تحذف التطبيق؛ يلزم إصدار بنفس التوقيع."));
+   JSONObject patch=null;String baseHash=hash(base);JSONArray patches=choice.optJSONArray("patches");if(patches!=null&&a.getApplicationInfo().splitSourceDirs==null)for(int i=0;i<patches.length();i++){JSONObject x=patches.getJSONObject(i);if(baseHash.equalsIgnoreCase(x.optString("baseSha256"))&&x.optLong("size")>0&&x.optLong("size")<choice.getLong("size")){patch=x;break;}}
+   final JSONObject full=choice,delta=patch;final String name=manifest.getString("version");
+   done(a,p,()->new AlertDialog.Builder(a).setTitle(t(ar,"Update available","يتوفر تحديث جديد")+" "+name).setMessage(t(ar,"Full APK: ","حجم النسخة الكاملة: ")+size(full.optLong("size"))+"\n"+(delta==null?t(ar,"No matching delta; download only the APK for your device.","لا يوجد تحديث جزئي مطابق؛ سيتم تنزيل نسخة جهازك فقط."):t(ar,"Partial update: ","حجم التحديث الجزئي: ")+size(delta.optLong("size")))).setPositiveButton(delta==null?t(ar,"Download","تحميل"):t(ar,"Partial update","تحديث جزئي"),(d,w)->fetch(a,ar,base,full,delta,version)).setNegativeButton(t(ar,"Later","لاحقاً"),null).show());
+  }catch(Exception e){done(a,p,()->message(a,ar,ErrorDetails.summarize(e,600)));}});
+ }
+ private static void fetch(Activity a,boolean ar,File base,JSONObject full,JSONObject patch,long version){
+  if(busy)return;busy=true;ProgressDialog p=new ProgressDialog(a);p.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);p.setMax(100);p.setMessage(t(ar,"Downloading verified update…","جارٍ تنزيل التحديث…"));p.setCancelable(false);p.show();
+  worker.execute(()->{File dir=new File(a.getCacheDir(),"updates"),out=new File(dir,"update.apk"),part=new File(dir,"patch.gz");try{
+   if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Update storage unavailable");
+   long length=full.getLong("size");if(length<=0||length>1024L*1024*1024)throw new IOException("Invalid APK size");if(dir.getUsableSpace()<length*2+32L*1024*1024)throw new IOException("Not enough free space");
+   if(!out.isFile()||out.length()!=length||!hash(out).equalsIgnoreCase(full.getString("sha256"))){
+    out.delete();if(patch!=null){download(a,p,patch,part);if(!hash(base).equalsIgnoreCase(patch.getString("baseSha256")))throw new IOException("Installed APK changed");DeltaPatch.apply(base,part,out,length);}else download(a,p,full,out);
+   }
+   if(out.length()!=length||!hash(out).equalsIgnoreCase(full.getString("sha256")))throw new IOException("APK checksum mismatch");
+   PackageManager pm=a.getPackageManager();PackageInfo old=pm.getPackageInfo(a.getPackageName(),PackageManager.GET_SIGNING_CERTIFICATES),next=pm.getPackageArchiveInfo(out.getAbsolutePath(),PackageManager.GET_SIGNING_CERTIFICATES);
+   if(next==null||!a.getPackageName().equals(next.packageName)||next.getLongVersionCode()!=version||version<=old.getLongVersionCode()||!certificate(old).equals(certificate(next)))throw new IOException("APK signature, package or version mismatch");
+   done(a,p,()->installPrompt(a,ar,out));
+  }catch(Exception e){out.delete();done(a,p,()->{if(patch!=null)new AlertDialog.Builder(a).setTitle(t(ar,"Partial update failed","تعذر التحديث الجزئي")).setMessage(ErrorDetails.summarize(e,600)+"\n"+t(ar,"Download full device APK instead?","هل تريد تنزيل نسخة جهازك الكاملة؟")).setPositiveButton(t(ar,"Download","تحميل"),(d,w)->fetch(a,ar,base,full,null,version)).setNegativeButton(t(ar,"Cancel","إلغاء"),null).show();else message(a,ar,ErrorDetails.summarize(e,600));});}finally{part.delete();}});
+ }
+ private static void installPrompt(Activity a,boolean ar,File apk){new AlertDialog.Builder(a).setTitle(t(ar,"Update verified","تم التحقق من التحديث")).setMessage(t(ar,"Install the update without removing your files or settings. Android will ask for confirmation.","ثبّت التحديث دون حذف ملفاتك أو إعداداتك. سيطلب أندرويد تأكيد التثبيت.")).setPositiveButton(t(ar,"Install","تثبيت"),(d,w)->{try{
+  if(!a.getPackageManager().canRequestPackageInstalls()){a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())));Toast.makeText(a,t(ar,"Allow installation, then check updates again; the verified file is cached.","اسمح بالتثبيت ثم ابحث عن تحديث مجدداً؛ الملف محفوظ."),Toast.LENGTH_LONG).show();return;}
+  Uri uri=FileProvider.getUriForFile(a,a.getPackageName()+".updates",apk);Intent i=new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);a.startActivity(i);
+ }catch(Exception e){message(a,ar,ErrorDetails.summarize(e,600));}}).setNegativeButton(t(ar,"Later","لاحقاً"),null).show();}
+ private static void message(Activity a,boolean ar,String s){if(alive(a))new AlertDialog.Builder(a).setTitle(t(ar,"Updates","التحديثات")).setMessage(s).setPositiveButton("OK",null).show();}
+ private static String size(long n){return String.format(Locale.US,"%.1f MB",n/1048576.0);}
+ private static String certificate(PackageInfo p)throws Exception{if(p.signingInfo==null)throw new IOException("Missing signing certificate");android.content.pm.Signature[] s=p.signingInfo.getApkContentsSigners();if(s.length!=1)throw new IOException("Unsupported multiple signers");return hex(MessageDigest.getInstance("SHA-256").digest(s[0].toByteArray()));}
+ private static String hash(File f)throws Exception{MessageDigest d=MessageDigest.getInstance("SHA-256");try(InputStream in=new FileInputStream(f)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)d.update(b,0,n);}return hex(d.digest());}
+ private static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte x:b)s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
+ private static void requireAsset(String u)throws IOException{if(!u.startsWith(ROOT+"download/"))throw new IOException("Untrusted update URL");}
+ private static HttpURLConnection connect(String address)throws Exception{for(int n=0;n<6;n++){URL u=new URL(address);String h=u.getHost();if(!"https".equals(u.getProtocol())||!(h.equals("api.github.com")||h.equals("github.com")||h.equals("release-assets.githubusercontent.com")||h.equals("objects.githubusercontent.com")))throw new IOException("Untrusted redirect");HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setRequestProperty("User-Agent","VideoGrab-Updater");int status=c.getResponseCode();if(status>=300&&status<400){String to=c.getHeaderField("Location");c.disconnect();if(to==null)throw new IOException("Missing redirect");address=new URL(u,to).toString();continue;}if(status!=200){c.disconnect();throw new IOException("Update server HTTP "+status);}return c;}throw new IOException("Too many redirects");}
+ private static String read(String u)throws Exception{HttpURLConnection c=connect(u);try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>4*1024*1024)throw new IOException("Manifest too large");out.write(b,0,n);}return out.toString("UTF-8");}finally{c.disconnect();}}
+ private static void download(Activity a,ProgressDialog p,JSONObject x,File dst)throws Exception{String u=x.getString("url");requireAsset(u);long expected=x.getLong("size");if(expected<=0||expected>1024L*1024*1024)throw new IOException("Invalid download size");HttpURLConnection c=connect(u);try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(dst)){byte[] b=new byte[65536];int n,last=-1;long total=0;while((n=in.read(b))!=-1){total+=n;if(total>expected)throw new IOException("Update exceeded expected size");out.write(b,0,n);int pct=(int)(total*100/expected);if(pct!=last){last=pct;a.runOnUiThread(()->{if(alive(a))p.setProgress(pct);});}}if(total!=expected)throw new IOException("Incomplete download");}finally{c.disconnect();}if(!hash(dst).equalsIgnoreCase(x.getString("sha256")))throw new IOException("Download checksum mismatch");}
+}

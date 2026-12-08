@@ -1,0 +1,5 @@
+package com.videograb.android;
+import org.junit.Test;import static org.junit.Assert.*;import java.io.*;import java.nio.file.Files;import java.util.zip.GZIPOutputStream;
+public class DeltaPatchTest {
+ @Test public void reconstructsExactBytes()throws Exception{File dir=Files.createTempDirectory("vgpatch").toFile();File b=new File(dir,"base"),p=new File(dir,"patch"),o=new File(dir,"out");try{Files.write(b.toPath(),new byte[]{1,2,3,4});try(DataOutputStream d=new DataOutputStream(new GZIPOutputStream(new FileOutputStream(p)))){d.writeInt(0x56474431);d.writeLong(4);d.writeByte(1);d.writeLong(1);d.writeInt(2);d.writeByte(2);d.writeInt(2);d.write(new byte[]{9,8});d.writeByte(0);}DeltaPatch.apply(b,p,o,4);assertArrayEquals(new byte[]{2,3,9,8},Files.readAllBytes(o.toPath()));try{DeltaPatch.apply(b,p,o,5);fail("Bad size accepted");}catch(IOException expected){assertFalse(o.exists());}}finally{b.delete();p.delete();o.delete();dir.delete();}}
+}

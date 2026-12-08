@@ -84,10 +84,11 @@ jobs:
           VG_KEY_PASSWORD: ${{ secrets.VG_KEY_PASSWORD }}
         shell: bash
         run: |
-          if [ -n "$VG_KEYSTORE_PATH" ]; then gradle --no-daemon testDebugUnitTest assembleRelease assembleDebug assembleDebugAndroidTest bundleRelease; else gradle --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest bundleRelease; fi
+          gradle --no-daemon bundleRelease
+          if [ -n "$VG_KEYSTORE_PATH" ]; then gradle --no-daemon -PvgSideload=true testDebugUnitTest assembleRelease assembleDebug assembleDebugAndroidTest; else gradle --no-daemon -PvgSideload=true testDebugUnitTest assembleDebug assembleDebugAndroidTest; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: VideoGrab-build-13
+          name: VideoGrab-build-14
           path: |
             app/build/outputs/apk/**/*.apk
             app/build/outputs/bundle/release/*.aab
@@ -121,6 +122,27 @@ jobs:
           name: startup-diagnostics
           path: smoke-results/
           if-no-files-found: ignore
+      - name: Build smaller device APKs after smoke tests
+        env:
+          VG_STORE_PASSWORD: ${{ secrets.VG_STORE_PASSWORD }}
+          VG_KEY_ALIAS: ${{ secrets.VG_KEY_ALIAS }}
+          VG_KEY_PASSWORD: ${{ secrets.VG_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [ -n "$VG_KEYSTORE_PATH" ]; then
+            variant=release; task=assembleRelease; apk=app-release.apk
+          else
+            variant=debug; task=assembleDebug; apk=app-debug.apk
+          fi
+          cp "app/build/outputs/apk/$variant/$apk" dist/VideoGrab-2.0.8.apk
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            gradle --no-daemon -PvgSideload=true -PvgAbi="$abi" "$task"
+            src="app/build/outputs/apk/$variant/$apk"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$src"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$src" | grep "native-code: '$abi'"
+            cp "$src" "dist/VideoGrab-2.0.8-$abi.apk"
+          done
       - name: Publish separate test files
         env:
           GH_TOKEN: ${{ github.token }}
@@ -128,17 +150,16 @@ jobs:
         run: |
           mkdir -p dist
           if [ -n "$VG_KEYSTORE_PATH" ]; then
-            cp app/build/outputs/apk/release/app-release.apk dist/VideoGrab-2.0.7.apk
-            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.7.aab
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.8.aab
             note="Release files signed with configured private key."
           else
-            cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-2.0.7.apk
-            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.7-unsigned.aab
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.8-unsigned.aab
             note="Debug APK and unsigned release AAB."
           fi
-          tag="v2.0.7-build${GITHUB_RUN_NUMBER}"
+          tag="v2.0.8-build${GITHUB_RUN_NUMBER}"
+          python3 ci/update_manifest.py 2.0.8 14 "$tag" "$ANDROID_HOME/build-tools/35.0.0/apksigner"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "VideoGrab 2.0.7 test build" --notes "$note Startup and local FFmpeg media tools smoke-tested on Android 14; physical device and live platform testing pending."
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "VideoGrab 2.0.8 test build" --notes "$note Includes smaller per-ABI APKs and verified update manifest; universal APK smoke-tested on Android 14. Physical-device installation and delta update flow pending."
           fi
           for attempt in 1 2 3; do
             if gh release upload "$tag" dist/* --clobber; then exit 0; fi
