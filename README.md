@@ -51,3 +51,6 @@ Manual batch queue supports up to 20 unique HTTPS links, explicit authorization,
 
 ## 3.1.0 phase 2
 Single and batch download scheduling (now, 15/30 minutes, 1/2/6/12 hours), persistent queue state, inexact alarm reminders restored after reboot/app update. Due jobs start when the app is open; background notification invites opening the app, not a forbidden automatic foreground-service launch. Android may defer alarms or suppress notifications. Optional publisher-provided Arabic/English captions downloaded as separate VTT/SRT after video is saved; caption errors do not invalidate saved video; availability depends on source. No automatic transcription. Merge order dialog with up/down controls before processing. Unit tests for schedule and language rules. Permanent signing gate remains; real device reminders, live caption extraction and full editing timeline still pending.
+
+## 3.2.0
+Timeline original clip preview with start/end sliders, crop presets, rotation, brightness/contrast/saturation and volume. Effects apply during export; no live effects preview. Saves a new MP4 and preserves source. Smoke tests cover export with audio and silent source. Scheduler compile correction from 3.1.1 retained. Permanent signing required before public release.
