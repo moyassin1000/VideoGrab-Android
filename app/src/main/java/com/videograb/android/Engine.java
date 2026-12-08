@@ -3,7 +3,7 @@ import android.content.Context;
 import com.yausername.youtubedl_android.YoutubeDL;
 import com.yausername.ffmpeg.FFmpeg;
 final class Engine {
- private static boolean ready,ffmpeg,checked;
+ private static boolean ready,ffmpeg,checked; static final String VERSION="2026.12.06"; private static final String SHA256="72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d";
  static synchronized void prepare(Context c,boolean merge)throws Exception{if(!ready){YoutubeDL.INSTANCE.init(c.getApplicationContext());ready=true;}if(merge&&!ffmpeg){FFmpeg.INSTANCE.init(c.getApplicationContext());installCppRuntime(c);ffmpeg=true;}}
  static java.io.File ffmpegLibDir(Context c){return new java.io.File(c.getNoBackupFilesDir(),"youtubedl-android/packages/ffmpeg/usr/lib");}
  private static void installCppRuntime(Context c)throws java.io.IOException{
@@ -14,18 +14,30 @@ final class Engine {
   try(java.io.InputStream in=new java.io.FileInputStream(source);java.io.OutputStream out=new java.io.FileOutputStream(tmp)){byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);}
   if(!tmp.renameTo(target)){tmp.delete();throw new java.io.IOException("Could not install FFmpeg C++ runtime");}
  }
- // Only update before the first real engine operation of this process; no replacement during concurrent downloads.
+ // Install only the verified, APK-bundled release; never fetch executable updates at runtime.
  static synchronized void prepareForUse(Context c,boolean merge)throws Exception{
   prepare(c,merge);
   if(checked)return;
+  java.io.File target=new java.io.File(c.getNoBackupFilesDir(),"youtubedl-android/yt-dlp/yt-dlp");
+  if(!target.isFile()||!SHA256.equals(digest(target))){
+   java.io.File tmp=new java.io.File(target.getParentFile(),"yt-dlp.verified.tmp");
+   try{
+    try(java.io.InputStream in=c.getAssets().open("engine/yt-dlp");java.io.OutputStream out=new java.io.FileOutputStream(tmp)){byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);}
+    if(!SHA256.equals(digest(tmp)))throw new java.io.IOException("Bundled engine checksum mismatch");
+    android.system.Os.rename(tmp.getAbsolutePath(),target.getAbsolutePath());
+   }finally{tmp.delete();}
+  }
+  com.yausername.youtubedl_android.YoutubeDLRequest check=new com.yausername.youtubedl_android.YoutubeDLRequest(java.util.Collections.<String>emptyList());
+  check.addOption("--version");
+  String actual=YoutubeDL.INSTANCE.execute(check).getOut().trim();
+  if(!VERSION.equals(actual))throw new java.io.IOException("Engine version mismatch: "+actual);
   checked=true;
-  android.content.SharedPreferences prefs=c.getApplicationContext().getSharedPreferences("engine_update",0);
-  long now=System.currentTimeMillis(),last=prefs.getLong("success",0);
-  if(last>0&&now>=last&&now-last<86400000L)return;
-  try{
-   YoutubeDL.INSTANCE.updateYoutubeDL(c.getApplicationContext(),YoutubeDL.UpdateChannel.STABLE.INSTANCE);
-   prefs.edit().putLong("success",System.currentTimeMillis()).apply();
-  }catch(Exception e){android.util.Log.w("VideoGrabEngine","Stable update unavailable; keeping bundled engine",e);}
+ }
+ static String currentVersion(){return checked?VERSION:"not verified";}
+ private static String digest(java.io.File file)throws Exception{
+  java.security.MessageDigest d=java.security.MessageDigest.getInstance("SHA-256");
+  try(java.io.InputStream in=new java.io.FileInputStream(file)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)d.update(b,0,n);}
+  StringBuilder s=new StringBuilder();for(byte b:d.digest())s.append(String.format(java.util.Locale.ROOT,"%02x",b&255));return s.toString();
  }
  private static final java.util.concurrent.ExecutorService stopper=java.util.concurrent.Executors.newSingleThreadExecutor();
  static void stopAsync(String id){if(id!=null)stopper.execute(()->stop(id));}

@@ -59,6 +59,12 @@ jobs:
             cp "$sysroot/$triple/libc++_shared.so" "app/src/main/jniLibs/$abi/"
             test -s "app/src/main/jniLibs/$abi/libc++_shared.so"
           done
+      - name: Bundle verified stable yt-dlp release
+        shell: bash
+        run: |
+          mkdir -p app/src/main/assets/engine
+          curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 --max-time 120 "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp" -o app/src/main/assets/engine/yt-dlp
+          echo "72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d  app/src/main/assets/engine/yt-dlp" | sha256sum -c -
       - name: Configure optional private credentials
         env:
           KEY_B64: ${{ secrets.VG_KEYSTORE_B64 }}
@@ -81,7 +87,7 @@ jobs:
           if [ -n "$VG_KEYSTORE_PATH" ]; then gradle --no-daemon testDebugUnitTest assembleRelease assembleDebug assembleDebugAndroidTest bundleRelease; else gradle --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest bundleRelease; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: VideoGrab-build-12
+          name: VideoGrab-build-13
           path: |
             app/build/outputs/apk/**/*.apk
             app/build/outputs/bundle/release/*.aab
@@ -122,17 +128,17 @@ jobs:
         run: |
           mkdir -p dist
           if [ -n "$VG_KEYSTORE_PATH" ]; then
-            cp app/build/outputs/apk/release/app-release.apk dist/VideoGrab-2.0.6.apk
-            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.6.aab
+            cp app/build/outputs/apk/release/app-release.apk dist/VideoGrab-2.0.7.apk
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.7.aab
             note="Release files signed with configured private key."
           else
-            cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-2.0.6.apk
-            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.6-unsigned.aab
+            cp app/build/outputs/apk/debug/app-debug.apk dist/VideoGrab-2.0.7.apk
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-2.0.7-unsigned.aab
             note="Debug APK and unsigned release AAB."
           fi
-          tag="v2.0.6-build${GITHUB_RUN_NUMBER}"
+          tag="v2.0.7-build${GITHUB_RUN_NUMBER}"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "VideoGrab 2.0.6 test build" --notes "$note Startup and local FFmpeg media tools smoke-tested on Android 14; physical device and live platform testing pending."
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "VideoGrab 2.0.7 test build" --notes "$note Startup and local FFmpeg media tools smoke-tested on Android 14; physical device and live platform testing pending."
           fi
           for attempt in 1 2 3; do
             if gh release upload "$tag" dist/* --clobber; then exit 0; fi

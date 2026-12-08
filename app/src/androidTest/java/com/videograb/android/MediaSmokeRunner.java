@@ -4,6 +4,7 @@ public class MediaSmokeRunner extends Instrumentation {
  @Override public void onCreate(Bundle args){super.onCreate(args);start();}
  @Override public void onStart(){Bundle result=new Bundle();File dir=null;try{
  Context c=getTargetContext();dir=new File(c.getCacheDir(),"media-smoke-"+System.currentTimeMillis());if(!dir.mkdirs())throw new Exception("temp dir");
+ Engine.prepareForUse(c,false);if(!Engine.VERSION.equals(Engine.currentVersion()))throw new Exception("Engine verification failed");android.util.Log.i("VideoGrabSmoke","Pinned yt-dlp engine verified: "+Engine.currentVersion());
  ExtraMedia.command(c,dir,Arrays.asList("-version"));
  File input=new File(dir,"input.mp4");ExtraMedia.command(c,dir,Arrays.asList("-f","lavfi","-i","color=c=blue:s=160x120:r=15","-f","lavfi","-i","sine=frequency=440:sample_rate=44100","-t","1","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac",input.getAbsolutePath()));
  if(input.length()==0)throw new Exception("fixture empty");
@@ -15,6 +16,6 @@ public class MediaSmokeRunner extends Instrumentation {
  ExtraMedia.command(c,dir,Arrays.asList("-v","error","-xerror","-i",mixed.getAbsolutePath(),"-map","0:v:0","-map","0:a:0","-f","null","-"));
  MediaMetadataRetriever meta=new MediaMetadataRetriever();
  try{meta.setDataSource(mixed.getAbsolutePath());long duration=Long.parseLong(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));if(duration<1800||duration>2600)throw new Exception("Merged duration wrong: "+duration);if(!"1280".equals(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH))||!"720".equals(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)))throw new Exception("Merged dimensions wrong");if(!"yes".equals(meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)))throw new Exception("Merged audio missing");}finally{meta.release();}
- result.putString("stream","\nMEDIA_SMOKE_PASS: FFmpeg startup, compression, MP4, MKV, MP3, compatible merge and mixed orientation/codec/frame-rate/silent merge with decode and duration validation\n");finish(Activity.RESULT_OK,result);
+ result.putString("stream","\nMEDIA_SMOKE_PASS: pinned yt-dlp engine verified, FFmpeg startup, compression, MP4, MKV, MP3, compatible merge and mixed orientation/codec/frame-rate/silent merge with decode and duration validation\n");finish(Activity.RESULT_OK,result);
  }catch(Throwable ex){result.putString("stream","\nMEDIA_SMOKE_FAIL: "+android.util.Log.getStackTraceString(ex));finish(Activity.RESULT_CANCELED,result);}finally{if(dir!=null){File[] files=dir.listFiles();if(files!=null)for(File file:files)file.delete();dir.delete();}}}
 }
