@@ -45,6 +45,8 @@ for abi in ["universal","arm64-v8a","armeabi-v7a","x86_64"]:
     p=D/("VideoGrab-"+version+("" if abi=="universal" else "-"+abi)+".apk")
     if p.exists():assets.append(dict(describe(p),abi=abi,cert=cert(p),patches=[]))
 if not assets:raise SystemExit("No APK")
+pinned=os.environ.get("VG_EXPECTED_CERT","").lower()
+if not pinned or any(a["cert"]!=pinned for a in assets):raise SystemExit("Permanent signer mismatch; refusing release")
 # Previous manifest-bearing release only; older universal and different signers are never assumed compatible.
 try:
     releases=json.loads(subprocess.check_output(["gh","release","list","--limit","20","--json","tagName,isDraft"],text=True))
@@ -57,6 +59,7 @@ try:
             if r.returncode:continue
             old=json.loads((td/"update.json").read_text())
             if old["versionCode"]>=code:continue
+            if old.get("permanentCert") and old["permanentCert"]!=pinned:raise SystemExit("Previous permanent signer changed; refusing release")
             for asset in assets:
                 candidates=[x for x in old["assets"] if x["abi"]==asset["abi"] and x["cert"]==asset["cert"]]
                 if not candidates:continue
@@ -73,5 +76,5 @@ except Exception as e:
     print("Delta generation failed; publishing verified full APKs only:",e)
     for a in assets:a["patches"]=[]
     for p in D.glob("delta-*.gz"):p.unlink()
-(D/"update.json").write_text(json.dumps({"version":version,"versionCode":code,"assets":assets},indent=2))
+(D/"update.json").write_text(json.dumps({"version":version,"versionCode":code,"permanentCert":pinned,"assets":assets},indent=2))
 print(json.dumps(assets,indent=2))

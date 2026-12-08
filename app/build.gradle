@@ -7,8 +7,8 @@ android {
         minSdk 29
         targetSdk 36
         testInstrumentationRunner 'com.videograb.android.MediaSmokeRunner'
-        versionCode 14
-        versionName '2.0.8'
+        versionCode 15
+        versionName '2.0.9'
         ndk { if(project.hasProperty('vgAbi')) { abiFilters project.property('vgAbi').toString() } else { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' } }
     }
     if(project.hasProperty('vgSideload')) { sourceSets { main { manifest.srcFile 'src/sideload/AndroidManifest.xml' } } }

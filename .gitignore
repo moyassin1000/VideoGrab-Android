@@ -10,3 +10,7 @@ app/google-services.json
 app/src/main/jniLibs/**/libc++_shared.so
 
 app/src/main/assets/engine/yt-dlp
+
+*.p12
+*.jks
+*.keystore
