@@ -54,3 +54,6 @@ Single and batch download scheduling (now, 15/30 minutes, 1/2/6/12 hours), persi
 
 ## 3.2.0
 Timeline original clip preview with start/end sliders, crop presets, rotation, brightness/contrast/saturation and volume. Effects apply during export; no live effects preview. Saves a new MP4 and preserves source. Smoke tests cover export with audio and silent source. Scheduler compile correction from 3.1.1 retained. Permanent signing required before public release.
+
+## 3.2.1 — access errors
+Classify source-reported age verification, authentication, private/unavailable media, network and rate limit errors; bilingual status, explicit retry, official source link, local authorized-video import/edit, and copyable sanitized diagnostics. No session credentials are collected, no restriction bypass, and opening the source does not authenticate yt-dlp. Tests include the reported Facebook error. Restricted links remain unavailable to the downloader; actual public platform extraction remains device/source-dependent. Permanent signing publication gate retained.
