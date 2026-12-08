@@ -20,6 +20,7 @@ final class ExtraMedia {
  static void transform(Context c,File dir,List<File> inputs,int mode,File output)throws Exception{
   ArrayList<String> cmd=new ArrayList<>();
   if(mode==4){merge(c,dir,inputs,output);return;}
+  if(mode>=5&&mode<=8){studio(c,dir,inputs.get(0),mode,output);return;}
   else{Collections.addAll(cmd,"-i",inputs.get(0).getAbsolutePath());
    if(mode==0)Collections.addAll(cmd,"-map","0:v:0","-map","0:a:0?","-vf","scale=-2:min(720\\,ih)","-c:v","libx264","-pix_fmt","yuv420p","-crf","27","-preset","veryfast","-c:a","aac","-b:a","96k","-movflags","+faststart");
    else if(mode==1)Collections.addAll(cmd,"-map","0:v:0","-map","0:a:0?","-c:v","libx264","-pix_fmt","yuv420p","-preset","veryfast","-c:a","aac","-movflags","+faststart");
@@ -27,6 +28,16 @@ final class ExtraMedia {
    else Collections.addAll(cmd,"-map","0:a:0","-vn","-c:a","libmp3lame","-q:a","2");
   }
   cmd.add(output.getAbsolutePath());command(c,dir,cmd);if(!output.isFile()||output.length()==0)throw new IOException("FFmpeg returned an empty file");
+ }
+ static void studio(Context c,File dir,File input,int mode,File output)throws Exception{
+  ArrayList<String> args=new ArrayList<>(Arrays.asList("-i",input.getAbsolutePath()));
+  if(mode==8)Collections.addAll(args,"-t","10","-vf","fps=10,scale=480:-2:flags=lanczos","-an","-loop","0");
+  else{
+   Collections.addAll(args,"-map","0:v:0","-map","0:a:0?","-c:v","libx264","-pix_fmt","yuv420p","-preset","veryfast","-crf","23","-c:a","aac","-movflags","+faststart");
+   if(mode==5)Collections.addAll(args,"-vf","transpose=1");
+   else{Collections.addAll(args,"-vf",mode==6?"setpts=0.5*PTS":"setpts=2*PTS");String probe=command(c,dir,Arrays.asList("-i",input.getAbsolutePath(),"-map","0:v:0","-t","0","-f","null","-"));if(java.util.regex.Pattern.compile("(?m)^\\s*Stream #0:[^\\r\\n]*?: Audio:").matcher(probe).find())Collections.addAll(args,"-af",mode==6?"atempo=2":"atempo=0.5");}
+  }
+  args.add(output.getAbsolutePath());command(c,dir,args);if(!output.isFile()||output.length()==0)throw new IOException("Studio output is empty");
  }
  interface MergeProgress {void update(int current,int total);}
  private static final MergeProgress NO_PROGRESS=(i,n)->{};
@@ -70,7 +81,7 @@ final class ExtraMedia {
    if(!dir.mkdirs())throw new IOException("Storage unavailable");
    ArrayList<File> inputs=new ArrayList<>();int i=0;
    for(Uri u:uris){File file=new File(dir,"input"+(++i)+".media");try(InputStream in=app.getContentResolver().openInputStream(u);OutputStream out=new FileOutputStream(file)){if(in==null)throw new IOException("File not available");byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1){if(dir.getUsableSpace()<32L*1024*1024)throw new IOException("Not enough free storage");out.write(buf,0,n);}}inputs.add(file);}
-   String ext=mode==2?".mkv":mode==3?".mp3":".mp4";File output=new File(dir,"output"+ext);if(mode==4)merge(app,dir,inputs,output,(current,total)->a.runOnUiThread(()->{if(!a.isFinishing()&&!a.isDestroyed())dialog.setMessage(current<=total?(ar?"تجهيز الفيديو ":"Preparing clip ")+current+" / "+total:(ar?"جارٍ دمج الفيديوهات…":"Merging videos…"));}));else transform(app,dir,inputs,mode,output);
+   String ext=mode==2?".mkv":mode==3?".mp3":mode==8?".gif":".mp4";File output=new File(dir,"output"+ext);if(mode==4)merge(app,dir,inputs,output,(current,total)->a.runOnUiThread(()->{if(!a.isFinishing()&&!a.isDestroyed())dialog.setMessage(current<=total?(ar?"تجهيز الفيديو ":"Preparing clip ")+current+" / "+total:(ar?"جارٍ دمج الفيديوهات…":"Merging videos…"));}));else transform(app,dir,inputs,mode,output);
    String name="VideoGrab_"+System.currentTimeMillis()+ext;Uri u=LibraryStore.save(app,output,name,()->false);
    LibraryStore.append(app,new JSONObject().put("name",name).put("uri",u.toString()).put("title",name).put("type",LibraryStore.mime(name)).put("source","Local").put("bytes",output.length()));
    a.runOnUiThread(()->{if(a.isFinishing()||a.isDestroyed())return;dialog.dismiss();refresh.run();Toast.makeText(a,ar?"تم الحفظ":"Saved",Toast.LENGTH_LONG).show();});
