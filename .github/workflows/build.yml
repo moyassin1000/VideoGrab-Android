@@ -2,9 +2,14 @@ name: Android build
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/workflows/build.yml'
+      - 'ci/create_delta_preview.py'
+      - 'ci/DELIVERY.md'
   workflow_dispatch:
 permissions:
   contents: write
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -150,8 +155,7 @@ jobs:
           name: startup-diagnostics
           path: smoke-results/
           if-no-files-found: ignore
-      - name: Build smaller device APKs after smoke tests
-        if: env.VG_EXPECTED_CERT != ''
+      - name: Build full and smaller device APKs after smoke tests
         env:
           VG_STORE_PASSWORD: ${{ secrets.VG_STORE_PASSWORD }}
           VG_KEY_ALIAS: ${{ secrets.VG_KEY_ALIAS }}
@@ -165,6 +169,11 @@ jobs:
             variant=debug; task=assembleDebug; apk=app-debug.apk
           fi
           cp "app/build/outputs/apk/$variant/$apk" dist/VideoGrab-3.2.2.apk
+          if [ -n "$VG_KEYSTORE_PATH" ]; then
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-3.2.2.aab
+          else
+            cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-3.2.2-unsigned.aab
+          fi
           for abi in arm64-v8a armeabi-v7a x86_64; do
             gradle --no-daemon -PvgSideload=true -PvgAbi="$abi" "$task"
             src="app/build/outputs/apk/$variant/$apk"
@@ -172,6 +181,30 @@ jobs:
             "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$src" | grep "native-code: '$abi'"
             cp "$src" "dist/VideoGrab-3.2.2-$abi.apk"
           done
+      - name: Create small delta preview when permanent signing is deferred
+        if: env.VG_EXPECTED_CERT == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREVIOUS_RUN="$(gh run list --workflow build.yml --branch main --status success --limit 10 --json databaseId --jq '.[0].databaseId // empty')"
+          if [ -z "$PREVIOUS_RUN" ]; then
+            echo "No previous successful build is available; full APKs will still be delivered."
+            exit 0
+          fi
+          mkdir -p previous
+          if ! gh run download "$PREVIOUS_RUN" --name VideoGrab-delivery --dir previous; then
+            gh run download "$PREVIOUS_RUN" --name VideoGrab-build-21 --dir previous
+          fi
+          BASE="$(find previous -type f -name 'VideoGrab-*.apk' ! -name '*-arm64-v8a.apk' ! -name '*-armeabi-v7a.apk' ! -name '*-x86_64.apk' | head -n 1)"
+          if [ -z "$BASE" ]; then BASE="$(find previous -type f -path '*/apk/debug/app-debug.apk' | head -n 1)"; fi
+          if [ -z "$BASE" ]; then
+            echo "::warning::Previous APK not found; full APKs will still be delivered."
+            exit 0
+          fi
+          python3 ci/create_delta_preview.py --base "$BASE" --target dist/VideoGrab-3.2.2.apk --output dist/VideoGrab-3.2.2-update-preview.gz --metadata dist/VideoGrab-3.2.2-update-preview.json --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          echo "Delta preview generated. The metadata records whether the installed and target APK certificates match."
       - name: Publish permanently signed APK and AAB
         if: env.VG_EXPECTED_CERT != ''
         env:
@@ -204,3 +237,11 @@ jobs:
             sleep $((attempt*5))
           done
           exit 1
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: VideoGrab-delivery
+          path: dist/*
+          if-no-files-found: ignore
+          retention-days: 30
