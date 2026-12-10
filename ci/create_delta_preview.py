@@ -36,7 +36,7 @@ def apk_cert(path, apksigner):
 
 def apk_info(path, aapt):
     result = subprocess.check_output([aapt, "dump", "badging", str(path)], text=True)
-    match = re.search(r"package: name='([^']+)' versionCode='(\\d+)' versionName='([^']*)'", result)
+    match = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']*)'", result)
     if not match:
         raise RuntimeError("Could not read APK package/version: " + str(path))
     return {"package": match.group(1), "version_code": int(match.group(2)), "version_name": match.group(3)}
