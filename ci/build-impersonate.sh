@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
 # Cross-compile browser impersonation for yt-dlp on Android: curl_cffi 0.16.3 (libcurl-impersonate
 # 2.2.2 fused in statically) + its cffi 2.0.0 backend + certifi, for youtubedl-android's embedded
-# Termux CPython 3.12 on arm64-v8a. EngineInit unpacks the zip into that Python's site-packages.
+# Termux CPython 3.12 on arm64-v8a. The app's ImpersonationInstaller installs the zip into site-packages.
 #
-# Without curl_cffi, yt-dlp cannot impersonate a browser's TLS fingerprint, and sites that check it
-# (Vimeo's player pages among them) answer 401/403. The desktop yt-dlp.exe bundles curl_cffi.
+# Without curl_cffi, yt-dlp cannot impersonate a browser's TLS fingerprint. VideoGrab currently
+# enables this request path for Facebook links only; other platform requests remain unchanged.
 #
-# Usage:  bash build.sh            (needs: NDK r29, python3.12 + venv, curl; run in Linux/WSL)
+# Usage:  bash ci/build-impersonate.sh  (needs: NDK r29, python3.12 + venv, curl; run in Linux/WSL)
 # Output: app/src/main/assets/impersonate/{sieve-impersonate.zip,VERSION}
 #         app/src/main/assets/licenses/IMPERSONATE_LICENSES.txt
 #
 # The HOST needs python3.12 exactly: CPython's configure (--with-build-python) refuses a build python of
 # another minor version, so a host whose python3 is 3.13/3.14 must install python3.12 (+ python3.12-venv)
-# or point PYBUILD at one: PYBUILD=/path/to/python3.12 bash build.sh
+# or point PYBUILD at one: PYBUILD=/path/to/python3.12 bash ci/build-impersonate.sh
 #
-# VERSION is the install marker the app compares at startup. It is the pinned component versions plus
+# VERSION is the install marker checked during the first engine preparation. It is the pinned component versions plus
 # the SHA-256 of the zip, so rebuilding with the same pins but different output (link flags, a shim
 # patch) still reinstalls on devices that already have the previous bundle.
 #
-# Versions are pinned to what yt-dlp accepts (curl_cffi 0.10-0.16 as of 2026.08.19) and to the
-# Python inside youtubedl-android 0.18.1. Bump PYV / the AAR together when that library moves Python.
+# Versions are pinned to the Python runtime inside youtubedl-android 0.18.1 and the app's yt-dlp
+# release. Bump PYV / the AAR together when that library moves Python; revalidate curl_cffi compatibility.
 set -euo pipefail
 
 NDK=${ANDROID_NDK_HOME:-$HOME/android-sdk/ndk/29.0.14206865}
@@ -178,7 +178,7 @@ printf '%s\n' "$VERSION" > "$ASSETS/VERSION"
 
 {
   echo "Browser impersonation for yt-dlp (curl_cffi) — bundled components and their licenses"
-  echo "Built by engine/build-impersonate/build.sh. Versions: $VERSION"
+  echo "Built by ci/build-impersonate.sh. Versions: $VERSION"
   for pair in "curl_cffi (MIT):$CS/LICENSE" "cffi (MIT):$B/cffi-$CFFIV/LICENSE" \
               "certifi (MPL-2.0):$SITE/certifi-$CERTV.dist-info/licenses/LICENSE"; do
     title=${pair%%:*}; file=${pair#*:}
