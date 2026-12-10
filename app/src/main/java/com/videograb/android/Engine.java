@@ -1,6 +1,7 @@
 package com.videograb.android;
 import android.content.Context;
-import com.yausername.youtubedl_android.YoutubeDL;\nimport com.yausername.youtubedl_android.YoutubeDLRequest;
+import com.yausername.youtubedl_android.YoutubeDL;
+import com.yausername.youtubedl_android.YoutubeDLRequest;
 import com.yausername.ffmpeg.FFmpeg;
 final class Engine {
  private static boolean ready,ffmpeg,checked; private static volatile boolean impersonationAvailable=false; static final String VERSION="2026.12.06"; private static final String SHA256="72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d";
