@@ -203,7 +203,7 @@ jobs:
             echo "::warning::Previous APK not found; full APKs will still be delivered."
             exit 0
           fi
-          python3 ci/create_delta_preview.py --base "$BASE" --target dist/VideoGrab-3.2.2.apk --output dist/VideoGrab-3.2.2-update-preview.gz --metadata dist/VideoGrab-3.2.2-update-preview.json --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          python3 ci/create_delta_preview.py --base "$BASE" --target dist/VideoGrab-3.2.2.apk --output dist/VideoGrab-3.2.2-update-preview.gz --metadata dist/VideoGrab-3.2.2-update-preview.json --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
           echo "Delta preview generated. The metadata records whether the installed and target APK certificates match."
       - name: Publish permanently signed APK and AAB
         if: env.VG_EXPECTED_CERT != ''
