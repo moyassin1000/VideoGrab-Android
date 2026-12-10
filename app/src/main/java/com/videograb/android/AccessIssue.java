@@ -11,7 +11,7 @@ final class AccessIssue {
  if(s.contains("timed out")||s.contains("connection reset")||s.contains("unable to resolve")||s.contains("network is unreachable")||s.contains("connection refused"))return Kind.NETWORK;
  return Kind.OTHER;}
  static String message(Kind k,boolean ar){switch(k){
- case AGE:return ar?"المصدر يطلب التحقق من العمر وتسجيل الدخول. افتح الفيديو في الموقع الرسمي.":"The source requests age verification and authentication. Open the official video.";
+ case AGE:return ar?"محرك المصدر أبلغ عن تحقق عمر أو تسجيل دخول. إذا كان الفيديو يفتح في التصفح الخفي دون حساب، فقد تكون المشكلة في طريقة اتصال المحرك بالمصدر؛ حدّث المحرك وأعد المحاولة.":"The extractor reported age verification or login. If the video opens anonymously in incognito, this may be an extractor or browser-connection issue; update the engine and retry.";
  case LOGIN:return ar?"المصدر يتطلب تسجيل الدخول. افتح الفيديو في الموقع الرسمي.":"The source requires login. Open the official video.";
  case PRIVATE:return ar?"الفيديو خاص أو لا تتوفر صلاحية الوصول إليه.":"The video is private or access is unavailable.";
  case REMOVED:return ar?"الفيديو غير متاح أو تمت إزالته من المصدر.":"The video is unavailable or removed.";

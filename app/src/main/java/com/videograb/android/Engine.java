@@ -1,9 +1,9 @@
 package com.videograb.android;
 import android.content.Context;
-import com.yausername.youtubedl_android.YoutubeDL;
+import com.yausername.youtubedl_android.YoutubeDL;\nimport com.yausername.youtubedl_android.YoutubeDLRequest;
 import com.yausername.ffmpeg.FFmpeg;
 final class Engine {
- private static boolean ready,ffmpeg,checked; static final String VERSION="2026.12.06"; private static final String SHA256="72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d";
+ private static boolean ready,ffmpeg,checked; private static volatile boolean impersonationAvailable=false; static final String VERSION="2026.12.06"; private static final String SHA256="72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d";
  static synchronized void prepare(Context c,boolean merge)throws Exception{if(!ready){YoutubeDL.INSTANCE.init(c.getApplicationContext());ready=true;}if(merge&&!ffmpeg){FFmpeg.INSTANCE.init(c.getApplicationContext());installCppRuntime(c);ffmpeg=true;}}
  static java.io.File ffmpegLibDir(Context c){return new java.io.File(c.getNoBackupFilesDir(),"youtubedl-android/packages/ffmpeg/usr/lib");}
  private static void installCppRuntime(Context c)throws java.io.IOException{
@@ -31,8 +31,12 @@ final class Engine {
   check.addOption("--version");
   String actual=YoutubeDL.INSTANCE.execute(check).getOut().trim();
   if(!VERSION.equals(actual))throw new java.io.IOException("Engine version mismatch: "+actual);
+  try{if(ImpersonationInstaller.install(c)){YoutubeDLRequest targets=new YoutubeDLRequest(java.util.Collections.<String>emptyList());targets.addOption("--list-impersonate-targets");String report=YoutubeDL.INSTANCE.execute(targets).getOut();for(String line:report.split("\\r?\\n")){String lower=line.toLowerCase(java.util.Locale.ROOT);if(lower.contains("chrome")&&lower.contains("curl_cffi")&&!lower.contains("unavailable")){impersonationAvailable=true;break;}}}}catch(Throwable ex){android.util.Log.w("VideoGrabEngine","Browser impersonation unavailable",ex);}
+  android.util.Log.i("VideoGrabEngine","Facebook browser impersonation: "+impersonationAvailable);
   checked=true;
  }
+ static boolean isImpersonationAvailable(){return impersonationAvailable;}
+ static boolean addFacebookImpersonation(YoutubeDLRequest request,String url){if(!FacebookRequestPolicy.shouldImpersonate(url,impersonationAvailable))return false;request.addOption("--impersonate","chrome");return true;}
  static String currentVersion(){return checked?VERSION:"not verified";}
  private static String digest(java.io.File file)throws Exception{
   java.security.MessageDigest d=java.security.MessageDigest.getInstance("SHA-256");

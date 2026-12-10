@@ -4,7 +4,7 @@ public class MediaSmokeRunner extends Instrumentation {
  @Override public void onCreate(Bundle args){super.onCreate(args);start();}
  @Override public void onStart(){Bundle result=new Bundle();File dir=null;try{
  Context c=getTargetContext();dir=new File(c.getCacheDir(),"media-smoke-"+System.currentTimeMillis());if(!dir.mkdirs())throw new Exception("temp dir");
- Engine.prepareForUse(c,false);if(!Engine.VERSION.equals(Engine.currentVersion()))throw new Exception("Engine verification failed");android.util.Log.i("VideoGrabSmoke","Pinned yt-dlp engine verified: "+Engine.currentVersion());
+ Engine.prepareForUse(c,false);if(!Engine.VERSION.equals(Engine.currentVersion()))throw new Exception("Engine verification failed");if(android.os.Build.SUPPORTED_ABIS.length>0&&"arm64-v8a".equals(android.os.Build.SUPPORTED_ABIS[0])&&!Engine.isImpersonationAvailable())throw new Exception("arm64 browser impersonation bundle was not installed or Chrome target is missing");android.util.Log.i("VideoGrabSmoke","Pinned yt-dlp engine verified: "+Engine.currentVersion()+"; Facebook impersonation="+Engine.isImpersonationAvailable());
  ExtraMedia.command(c,dir,Arrays.asList("-version"));
  File input=new File(dir,"input.mp4");ExtraMedia.command(c,dir,Arrays.asList("-f","lavfi","-i","color=c=blue:s=160x120:r=15","-f","lavfi","-i","sine=frequency=440:sample_rate=44100","-t","1","-c:v","libx264","-pix_fmt","yuv420p","-c:a","aac",input.getAbsolutePath()));
  if(input.length()==0)throw new Exception("fixture empty");

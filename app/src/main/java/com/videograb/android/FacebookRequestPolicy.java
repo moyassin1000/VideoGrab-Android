@@ -1,0 +1,2 @@
+package com.videograb.android;
+final class FacebookRequestPolicy {private FacebookRequestPolicy(){} static boolean shouldImpersonate(String url,boolean available){return available&&"Facebook".equals(Platforms.detect(url));}}

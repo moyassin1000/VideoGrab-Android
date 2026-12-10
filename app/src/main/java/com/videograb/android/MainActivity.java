@@ -156,7 +156,7 @@ public class MainActivity extends Activity {
   ui.postDelayed(()->{if(id.equals(analysisId)){analysisTimeout=true;canceled=true;analysisStatus.setText(t("Request timed out. Stopping engine…","انتهت مهلة الاتصال. جارٍ إيقاف المحرك…"));stopEngine(id);}},120000);
   worker.execute(()->{try{
     stage(id,20,"Verifying video engine","التحقق من محرك الفيديو");Engine.prepareForUse(this,false);if(canceled)throw new InterruptedException();stage(id,35,"Connecting to "+Platforms.detect(url),"الاتصال بـ "+Platforms.detect(url));
-    YoutubeDLRequest r=new YoutubeDLRequest(url);r.addOption("--no-playlist");r.addOption("--socket-timeout","20");r.addOption("--retries","2");r.addOption("--extractor-retries","2");r.addOption("--skip-download");r.addOption("--dump-single-json");r.addOption("--no-warnings");
+    YoutubeDLRequest r=new YoutubeDLRequest(url);r.addOption("--no-playlist");r.addOption("--socket-timeout","20");r.addOption("--retries","2");r.addOption("--extractor-retries","2");r.addOption("--skip-download");r.addOption("--dump-single-json");r.addOption("--no-warnings");Engine.addFacebookImpersonation(r,url);
     String output=YoutubeDL.INSTANCE.execute(r,id,(p,eta,line)->{if(canceled)stopEngine(id);else if(line!=null&&!line.trim().isEmpty())stage(id,45,"Reading source response","قراءة استجابة المصدر");return Unit.INSTANCE;}).getOut();
     if(canceled)throw new InterruptedException();
     stage(id,70,"Reading video details","قراءة بيانات الفيديو");JSONObject info=new JSONObject(output.trim());if(info.has("entries"))throw new IOException(t("Choose one video, not a playlist","اختر فيديو واحداً وليس قائمة تشغيل"));String title=info.optString("title",t("Video","فيديو"));

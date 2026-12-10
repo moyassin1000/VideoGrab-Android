@@ -57,3 +57,7 @@ Timeline original clip preview with start/end sliders, crop presets, rotation, b
 
 ## 3.2.1 — access errors
 Classify source-reported age verification, authentication, private/unavailable media, network and rate limit errors; bilingual status, explicit retry, official source link, local authorized-video import/edit, and copyable sanitized diagnostics. No session credentials are collected, no restriction bypass, and opening the source does not authenticate yt-dlp. Tests include the reported Facebook error. Restricted links remain unavailable to the downloader; actual public platform extraction remains device/source-dependent. Permanent signing publication gate retained.
+
+
+## 3.2.2 — Facebook public-video extraction
+For arm64-v8a devices, CI builds a SHA-256-pinned Android CPython 3.12 browser-impersonation bundle (curl_cffi 0.16.3, cffi 2.0.0, libcurl-impersonate 2.2.2, certifi) from pinned upstream sources and verifies its ELF alignment/checksums. The app installs it into youtubedl-android Python site-packages and checks yt-dlp's available Chrome impersonation targets before enabling `--impersonate chrome` for Facebook analysis, downloads and subtitle retrieval. Other platforms and non-arm64 devices retain the standard request path. Component license notices are included in the APK. Browser impersonation addresses TLS/browser-fingerprint mismatches; it does not bypass age, privacy, login, region or other source restrictions. Real Facebook-link verification on the owner's phone is still required.
