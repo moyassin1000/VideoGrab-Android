@@ -59,7 +59,7 @@ def make_patch(base, target, output):
                 patch.write(struct.pack(">BQI", 1, old_offset, length))
             else:
                 patch.write(struct.pack(">BI", 2, length) + block)
-        patch.write(b"\\0")
+        patch.write(b"\0")
 
 def verify_reconstruction(base, patch_path, target):
     with tempfile.NamedTemporaryFile(prefix="videograb-delta-check-", delete=False) as tmp:
@@ -72,13 +72,13 @@ def verify_reconstruction(base, patch_path, target):
             expected = struct.unpack(">Q", patch.read(8))[0]
             while True:
                 opcode = patch.read(1)
-                if opcode == b"\\0":
+                if opcode == b"\0":
                     break
-                if opcode == b"\\1":
+                if opcode == b"\1":
                     offset, length = struct.unpack(">QI", patch.read(12))
                     source.seek(offset)
                     block = source.read(length)
-                elif opcode == b"\\2":
+                elif opcode == b"\2":
                     length = struct.unpack(">I", patch.read(4))[0]
                     block = patch.read(length)
                 else:
@@ -124,7 +124,7 @@ def main():
         "installable_as_android_update": base_cert == target_cert,
         "note": "The delta is not an APK installer. The app must reconstruct the APK and Android requires matching signing certificates.",
     }
-    pathlib.Path(args.metadata).write_text(json.dumps(metadata, indent=2) + "\\n")
+    pathlib.Path(args.metadata).write_text(json.dumps(metadata, indent=2) + "\n")
     print(json.dumps(metadata, indent=2))
     if output.stat().st_size >= target.stat().st_size:
         print("WARNING: delta is not smaller than the full APK")
