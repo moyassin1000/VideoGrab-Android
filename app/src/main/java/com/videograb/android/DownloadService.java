@@ -663,7 +663,8 @@ public class DownloadService extends Service {
             boolean fastMode = job.fast
                     && LibraryStore.prefs(this).getInt("rateKB", 0) == 0
                     && !LibraryStore.prefs(this).getBoolean("batterySaver", false)
-                    && !powerSaveEnabled();
+                    && !powerSaveEnabled()
+                    && !isThermalRestricted();
             int fragments = ResourcePolicy.concurrentFragments(
                     ResourcePolicy.memoryClassMb(this),
                     Runtime.getRuntime().availableProcessors(), fastMode);
