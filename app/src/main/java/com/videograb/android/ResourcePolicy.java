@@ -2,6 +2,7 @@ package com.videograb.android;
 
 import android.app.ActivityManager;
 import android.content.Context;
+import android.os.PowerManager;
 
 /** Conservative resource limits shared by the downloader, media tools and library UI. */
 final class ResourcePolicy {
@@ -48,7 +49,21 @@ final class ResourcePolicy {
         return 4;
     }
 
-    static int ffmpegThreads(int memoryClassMb, int processors) {
-        return memoryClassMb <= 128 || processors <= 2 ? 1 : 2;
+    static boolean thermalRestricted(Context context) {
+        PowerManager manager = context.getSystemService(PowerManager.class);
+        return manager != null
+                && manager.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE;
+    }
+
+    static boolean powerConstrained(Context context) {
+        PowerManager manager = context.getSystemService(PowerManager.class);
+        boolean appSaver = LibraryStore.prefs(context).getBoolean("batterySaver", false);
+        return appSaver || (manager != null
+                && (manager.isPowerSaveMode()
+                || manager.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE));
+    }
+
+    static int ffmpegThreads(int memoryClassMb, int processors, boolean powerConstrained) {
+        return powerConstrained || memoryClassMb <= 128 || processors <= 2 ? 1 : 2;
     }
 }
