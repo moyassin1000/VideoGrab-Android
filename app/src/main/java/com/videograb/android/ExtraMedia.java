@@ -34,7 +34,9 @@ import java.util.regex.Pattern;
 final class ExtraMedia {
     private static final Pattern AUDIO_STREAM =
             Pattern.compile("(?m)^\\s*Stream #0:[^\\r\\n]*?: Audio:");
-    private static final ExecutorService PROCESS_READERS = Executors.newCachedThreadPool();
+    private static final java.util.concurrent.Semaphore PROCESS_SLOTS =
+            new java.util.concurrent.Semaphore(2, true);
+    private static final ExecutorService PROCESS_READERS = Executors.newFixedThreadPool(2);
 
     private ExtraMedia() {}
 
@@ -59,45 +61,52 @@ final class ExtraMedia {
         builder.environment().put("LD_LIBRARY_PATH", libraryPath);
         builder.environment().put("TMPDIR", context.getCacheDir().getAbsolutePath());
 
-        Process process = builder.start();
+        Process process = null;
+        Future<?> reader = null;
+        boolean slotAcquired = false;
         StringBuilder output = new StringBuilder();
-        Future<?> reader = PROCESS_READERS.submit(() -> {
-            try (BufferedReader stream = new BufferedReader(
-                    new InputStreamReader(process.getInputStream()))) {
-                String line;
-                while ((line = stream.readLine()) != null) {
-                    synchronized (output) {
-                        output.append(line).append('\n');
-                        if (output.length() > 12_000) {
-                            output.delete(0, output.length() - 12_000);
+        try {
+            PROCESS_SLOTS.acquire();
+            slotAcquired = true;
+            process = builder.start();
+            final Process activeProcess = process;
+            reader = PROCESS_READERS.submit(() -> {
+                try (BufferedReader stream = new BufferedReader(
+                        new InputStreamReader(activeProcess.getInputStream()))) {
+                    String line;
+                    while ((line = stream.readLine()) != null) {
+                        synchronized (output) {
+                            output.append(line).append('\\n');
+                            if (output.length() > 12_000) {
+                                output.delete(0, output.length() - 12_000);
+                            }
                         }
                     }
+                } catch (IOException ignored) {
+                    // The process may close its stream while being cancelled.
                 }
-            } catch (IOException ignored) {
-                // The process may close its stream while being cancelled.
-            }
-        });
+            });
 
-        try {
             if (!process.waitFor(15, TimeUnit.MINUTES)) {
                 process.destroyForcibly();
                 throw new IOException("FFmpeg processing timed out");
             }
             reader.get(10, TimeUnit.SECONDS);
             if (process.exitValue() != 0) {
-                throw new IOException("FFmpeg exit " + process.exitValue() + "\n" + output);
+                throw new IOException("FFmpeg exit " + process.exitValue() + "\\n" + output);
             }
             return output.toString();
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
-            process.destroyForcibly();
+            if (process != null) process.destroyForcibly();
             throw error;
         } catch (ExecutionException | TimeoutException error) {
-            process.destroyForcibly();
+            if (process != null) process.destroyForcibly();
             throw new IOException("Could not read FFmpeg output", error);
         } finally {
-            if (process.isAlive()) process.destroyForcibly();
-            reader.cancel(true);
+            if (process != null && process.isAlive()) process.destroyForcibly();
+            if (reader != null) reader.cancel(true);
+            if (slotAcquired) PROCESS_SLOTS.release();
         }
     }
 
@@ -244,7 +253,8 @@ final class ExtraMedia {
                                 + ":(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,setpts=PTS-STARTPTS",
                         "-af", "aresample=48000,asetpts=PTS-STARTPTS,apad",
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-                        "-pix_fmt", "yuv420p", "-threads", "2",
+                        "-pix_fmt", "yuv420p", "-threads", Integer.toString(ResourcePolicy.ffmpegThreads(
+                                ResourcePolicy.memoryClassMb(context), Runtime.getRuntime().availableProcessors())),
                         "-video_track_timescale", "90000",
                         "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
                         "-shortest", "-map_metadata", "-1", "-map_chapters", "-1",
