@@ -18,7 +18,7 @@ Relevant files: `LibraryStore.java`, `MainActivity.java`, `MediaIdentity.java`.
 
 - `DownloadService` is a user-visible foreground service with a persistent queue.
 - Queue state is saved across process restarts; interrupted `running` jobs are restored to the queue and yt-dlp uses `--continue` for partial files.
-- The UI supports queue status, progress, speed/ETA, pause, resume/retry, cancel/discard and removal of completed entries.
+- The UI supports queue status, progress, speed/ETA, pause, resume/retry, cancel/discard and removal of completed entries. Temporary network failures use a bounded exponential retry policy (up to six retries), preserve yt-dlp partial files, and wait for a validated internet connection before resuming. Wi-Fi-only jobs remain paused until an allowed Wi-Fi connection is available.
 - Notifications expose current activity and a Pause all action.
 - Existing controls include Wi-Fi-only downloads, a configurable parallel-job limit, battery-saver behavior, rate limiting, and optional subtitle retrieval.
 - The service acquires a bounded partial wake lock only while work is active and releases it when idle.
@@ -50,7 +50,7 @@ The latest successful workflow at audit time was Build 22 / app version 3.3.0. I
 
 ## Cleanup decision
 
-The three requested feature groups were already connected to the app's UI and test paths. No duplicate implementation was added and no feature classes were deleted merely because they were not new: their call sites are part of the app. Deleting these classes would remove working functionality.
+The media library, background queue and video tools were already connected to the app. The library now presents saved media as a responsive thumbnail grid. Background downloads distinguish internet loss, Wi-Fi-only waiting and transient server/transport errors; they preserve partial files and retry temporary failures with bounded exponential backoff. No rename feature was added because the user wants renaming to remain available through the phone's file manager.
 
 No source behavior or download-engine request options were changed during this audit. This intentionally preserves the user's confirmed working YouTube, Facebook, Instagram and TikTok download flows.
 
@@ -58,5 +58,6 @@ No source behavior or download-engine request options were changed during this a
 
 1. Evaluate a JobScheduler User-Initiated Data Transfer implementation for Android 14+ while preserving the existing queue and yt-dlp execution semantics.
 2. Add device-level tests for real queue pause/resume and MediaStore library deletion; current smoke coverage is not a substitute for testing long downloads on a physical phone.
-3. Address the remaining Android Lint warnings in small, isolated changes. Current warnings include native Switch widget recommendations, dependency update suggestions, storage-space API suggestions, and localized dynamic text warnings. They are warnings, not evidence of unused classes.
-4. Keep release signing deferred until the user is ready to restore the permanent signing key. A delta patch is not directly installable; Android still requires the reconstructed APK to match the installed app's signing certificate.
+3. The grid currently shows the first 60 filtered records; pagination or incremental loading remains a possible future enhancement.
+4. Address the remaining Android Lint warnings in small, isolated changes. Current warnings include native Switch widget recommendations, dependency update suggestions, storage-space API suggestions, and localized dynamic text warnings. They are warnings, not evidence of unused classes.
+5. Keep release signing deferred until the user is ready to restore the permanent signing key. A delta patch is not directly installable; Android still requires the reconstructed APK to match the installed app's signing certificate.

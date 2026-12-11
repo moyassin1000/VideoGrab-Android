@@ -71,6 +71,9 @@ public class DownloadService extends Service {
         volatile boolean discard;
         int pct;
         long eta = -1;
+        int retryCount;
+        long nextRetryAt;
+        volatile boolean networkInterrupted;
 
         JSONObject toJson() {
             JSONObject json = new JSONObject();
@@ -79,7 +82,9 @@ public class DownloadService extends Service {
                         .put("title", title).put("quality", quality).put("key", key)
                         .put("state", state).put("detail", detail).put("speed", speed)
                         .put("fast", fast).put("scheduledAt", scheduledAt)
-                        .put("subtitles", subtitles).put("pct", pct).put("eta", eta);
+                        .put("subtitles", subtitles).put("pct", pct).put("eta", eta)
+                        .put("retryCount", retryCount).put("nextRetryAt", nextRetryAt)
+                        .put("networkInterrupted", networkInterrupted);
             } catch (Exception ignored) {
                 // Persist fields already written.
             }
@@ -100,13 +105,16 @@ public class DownloadService extends Service {
             job.state = json.optString("state", "paused");
             job.pct = json.optInt("pct");
             job.detail = json.optString("detail");
+            job.retryCount = Math.max(0, json.optInt("retryCount", 0));
+            job.nextRetryAt = Math.max(0, json.optLong("nextRetryAt", 0));
+            job.networkInterrupted = json.optBoolean("networkInterrupted", false);
             if ("running".equals(job.state)) {
                 // yt-dlp uses --continue; a restarted service can resume partial media.
                 job.state = "queued";
             } else if ("stopping".equals(job.state)) {
-                // A stop may mean pause or cancel; require an explicit user resume.
-                job.state = "paused";
+                job.state = job.networkInterrupted ? "waiting_network" : "paused";
             }
+            job.networkInterrupted = false;
             return job;
         }
     }
@@ -193,7 +201,8 @@ public class DownloadService extends Service {
         boolean pending = false;
         synchronized (LOCK) {
             for (Job job : JOBS.values()) {
-                if ("queued".equals(job.state) || "waiting".equals(job.state)) {
+                if ("queued".equals(job.state) || "waiting".equals(job.state)
+                        || "waiting_network".equals(job.state) || "retry_wait".equals(job.state)) {
                     pending = true;
                     break;
                 }
@@ -228,20 +237,27 @@ public class DownloadService extends Service {
             if (job == null) return;
             if ("resume".equals(action)
                     && ("paused".equals(job.state) || "failed".equals(job.state)
-                    || "waiting".equals(job.state) || "scheduled".equals(job.state))) {
+                    || "waiting".equals(job.state) || "waiting_network".equals(job.state)
+                    || "retry_wait".equals(job.state) || "scheduled".equals(job.state))) {
                 job.scheduledAt = 0;
                 job.stop = false;
                 job.discard = false;
+                job.networkInterrupted = false;
+                job.retryCount = 0;
+                job.nextRetryAt = 0;
                 job.state = "queued";
                 job.detail = "";
             } else if ("pause".equals(action)) {
                 if ("running".equals(job.state)) {
                     job.stop = true;
+                    job.networkInterrupted = false;
                     job.state = "stopping";
                     Engine.stopAsync(job.id);
                 } else if ("queued".equals(job.state) || "waiting".equals(job.state)
+                        || "waiting_network".equals(job.state) || "retry_wait".equals(job.state)
                         || "scheduled".equals(job.state)) {
                     job.state = "paused";
+                    job.nextRetryAt = 0;
                     job.scheduledAt = 0;
                 }
             } else if ("cancel".equals(action)) {
@@ -252,6 +268,7 @@ public class DownloadService extends Service {
                     Engine.stopAsync(job.id);
                 } else {
                     job.state = "canceled";
+                    job.nextRetryAt = 0;
                     clean(new File(context.getFilesDir(), "queue/" + job.id));
                 }
             } else if ("remove".equals(action)
@@ -274,8 +291,10 @@ public class DownloadService extends Service {
                     job.stop = true;
                     job.state = "stopping";
                     Engine.stopAsync(job.id);
-                } else if ("queued".equals(job.state) || "waiting".equals(job.state)) {
+                } else if ("queued".equals(job.state) || "waiting".equals(job.state)
+                        || "waiting_network".equals(job.state) || "retry_wait".equals(job.state)) {
                     job.state = "paused";
+                    job.nextRetryAt = 0;
                 }
             }
             persist(context);
@@ -289,6 +308,9 @@ public class DownloadService extends Service {
                 if ("paused".equals(job.state)) {
                     job.stop = false;
                     job.discard = false;
+                    job.networkInterrupted = false;
+                    job.retryCount = 0;
+                    job.nextRetryAt = 0;
                     job.state = "queued";
                     job.detail = "";
                 }
@@ -330,6 +352,15 @@ public class DownloadService extends Service {
         if (manager == null) return false;
         NetworkCapabilities capabilities = manager.getNetworkCapabilities(manager.getActiveNetwork());
         return capabilities != null && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+    }
+
+    private boolean hasInternetConnection() {
+        ConnectivityManager manager = getSystemService(ConnectivityManager.class);
+        if (manager == null) return false;
+        NetworkCapabilities capabilities = manager.getNetworkCapabilities(manager.getActiveNetwork());
+        return capabilities != null
+                && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
 
     private boolean permitted() {
@@ -416,6 +447,7 @@ public class DownloadService extends Service {
                     if (currentTitle.isEmpty()) currentTitle = job.title;
                 }
                 if ("queued".equals(job.state) || "waiting".equals(job.state)
+                        || "waiting_network".equals(job.state) || "retry_wait".equals(job.state)
                         || "stopping".equals(job.state)) pending++;
             }
         }
@@ -454,9 +486,11 @@ public class DownloadService extends Service {
         @Override
         public void run() {
             if (closing) return;
+            boolean connected = hasInternetConnection();
             boolean networkAllowed = permitted();
             boolean pending = false;
             boolean needsCpu = false;
+            long now = System.currentTimeMillis();
             int maxActive = (LibraryStore.prefs(DownloadService.this).getBoolean("batterySaver", false)
                     || powerSaveEnabled())
                     ? 1
@@ -465,29 +499,61 @@ public class DownloadService extends Service {
 
             synchronized (LOCK) {
                 for (Job job : JOBS.values()) {
-                    if (!networkAllowed && "running".equals(job.state)) {
+                    if ("running".equals(job.state) && (!connected || !networkAllowed)) {
                         job.stop = true;
+                        job.networkInterrupted = true;
                         job.state = "stopping";
-                        job.detail = "Waiting for Wi-Fi";
+                        job.detail = connected
+                                ? "Waiting for Wi-Fi allowed by your settings."
+                                : "Internet connection lost. Waiting to resume…";
                         Engine.stopAsync(job.id);
                     }
-                    if ("waiting".equals(job.state) && networkAllowed) job.state = "queued";
-                    if ("queued".equals(job.state) && !networkAllowed) job.state = "waiting";
+                    if ("waiting_network".equals(job.state) && connected) {
+                        if (networkAllowed) {
+                            job.state = "queued";
+                            job.detail = "Connection restored. Resuming download…";
+                        } else {
+                            job.state = "waiting";
+                            job.detail = "Waiting for Wi-Fi allowed by your settings.";
+                        }
+                    }
+                    if ("waiting".equals(job.state) && connected && networkAllowed) {
+                        job.state = "queued";
+                        job.detail = "Connection restored. Resuming download…";
+                    }
+                    if ("retry_wait".equals(job.state) && connected && !networkAllowed) {
+                        job.state = "waiting";
+                        job.detail = "Waiting for Wi-Fi allowed by your settings.";
+                    }
+                    if ("retry_wait".equals(job.state) && connected && networkAllowed
+                            && now >= job.nextRetryAt) {
+                        job.state = "queued";
+                        job.nextRetryAt = 0;
+                        job.detail = "Retrying automatically…";
+                    }
+                    if ("queued".equals(job.state) && !connected) {
+                        job.state = "waiting_network";
+                        job.detail = "No internet connection. Download will resume automatically.";
+                    } else if ("queued".equals(job.state) && !networkAllowed) {
+                        job.state = "waiting";
+                        job.detail = "Waiting for Wi-Fi allowed by your settings.";
+                    }
 
-                    if ("queued".equals(job.state) && active < maxActive) {
+                    if ("queued".equals(job.state) && active < maxActive && connected && networkAllowed) {
                         active++;
                         job.state = "running";
                         job.stop = false;
                         job.discard = false;
+                        job.networkInterrupted = false;
                         pool.execute(() -> runJob(job));
                     }
-
                     if ("queued".equals(job.state) || "waiting".equals(job.state)
+                            || "waiting_network".equals(job.state) || "retry_wait".equals(job.state)
                             || "running".equals(job.state) || "stopping".equals(job.state)) {
                         pending = true;
                     }
                     if ("running".equals(job.state) || "stopping".equals(job.state)) needsCpu = true;
-                    if ("queued".equals(job.state) && networkAllowed) needsCpu = true;
+                    if ("queued".equals(job.state) && connected && networkAllowed) needsCpu = true;
                 }
                 persist(DownloadService.this);
             }
@@ -498,7 +564,7 @@ public class DownloadService extends Service {
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) manager.notify(NOTIFICATION_ID, notification());
             if (pending || active > 0) {
-                main.postDelayed(this, 1500);
+                main.postDelayed(this, needsCpu || active > 0 ? 1500 : 10000);
             } else {
                 releaseWakeLock();
                 stopForeground(STOP_FOREGROUND_REMOVE);
@@ -598,24 +664,58 @@ public class DownloadService extends Service {
             synchronized (LOCK) {
                 job.state = "done";
                 job.pct = 100;
+                job.retryCount = 0;
+                job.nextRetryAt = 0;
                 job.detail = subtitleNote;
             }
             clean(directory);
         } catch (Throwable error) {
+            String raw = ErrorDetails.summarize(error, 600);
             synchronized (LOCK) {
                 if (job.stop) {
                     if (job.discard) {
                         job.state = "canceled";
                         job.detail = "";
+                    } else if (job.networkInterrupted) {
+                        boolean connected = hasInternetConnection();
+                        job.state = connected ? "waiting" : "waiting_network";
+                        job.detail = connected
+                                ? "Waiting for Wi-Fi allowed by your settings."
+                                : "Internet connection lost. Partial file preserved; waiting to resume…";
                     } else if (!permitted()) {
                         job.state = "waiting";
                         job.detail = "Wi-Fi is required by your download settings.";
                     } else {
                         job.state = "paused";
                     }
+                    job.networkInterrupted = false;
+                } else if (DownloadRecoveryPolicy.isTransientNetworkFailure(error)) {
+                    if (!hasInternetConnection()) {
+                        job.state = "waiting_network";
+                        job.detail = "Internet connection lost. Partial file preserved; waiting to resume…";
+                        job.nextRetryAt = 0;
+                    } else if (!permitted()) {
+                        job.state = "waiting";
+                        job.detail = "Waiting for Wi-Fi allowed by your settings.";
+                    } else if (DownloadRecoveryPolicy.canRetry(job.retryCount)) {
+                        job.retryCount++;
+                        long delay = DownloadRecoveryPolicy.retryDelayMs(job.retryCount);
+                        job.nextRetryAt = System.currentTimeMillis() + delay;
+                        job.state = "retry_wait";
+                        boolean arabic = LibraryStore.prefs(this).getBoolean("ar", false);
+                        long seconds = Math.max(1, delay / 1000);
+                        job.detail = arabic
+                                ? "انقطع الاتصال مؤقتاً. إعادة المحاولة تلقائياً " + job.retryCount
+                                        + "/" + DownloadRecoveryPolicy.MAX_AUTO_RETRIES + " خلال " + seconds + " ثانية."
+                                : "Temporary connection issue. Automatic retry " + job.retryCount
+                                        + "/" + DownloadRecoveryPolicy.MAX_AUTO_RETRIES + " in " + seconds + "s.";
+                    } else {
+                        job.state = "failed";
+                        job.detail = AccessIssue.message(AccessIssue.classify(raw),
+                                LibraryStore.prefs(this).getBoolean("ar", false)) + "\n" + raw;
+                    }
                 } else {
                     job.state = "failed";
-                    String raw = ErrorDetails.summarize(error, 600);
                     job.detail = AccessIssue.message(
                             AccessIssue.classify(raw),
                             LibraryStore.prefs(this).getBoolean("ar", false))
