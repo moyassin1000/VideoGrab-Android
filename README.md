@@ -26,8 +26,8 @@ VideoGrab is a native Android media downloader and local media toolkit. It accep
 - Index of downloaded and edited media saved through Android MediaStore.
 - Video and image thumbnails, search, filters by media type/source and sorting by date, size or name.
 - Open, share, remove from the index or delete the saved file.
-- Library thumbnails use a byte-bounded memory cache, one low-priority worker and incremental loading; the cache is released when Android reports memory pressure.
-- The library adds items in small pages instead of creating every media tile at once.
+- Library thumbnails use a byte-bounded memory cache, one low-priority worker and Android memory-pressure cleanup.
+- The media library uses a recycled Android grid, creating views and requesting thumbnails for visible cells instead of building a view for every saved file; there is no fixed 60-item display cap.
 
 ### Background download manager
 - Persistent queue, concurrent downloads, per-download pause/cancel/retry and supported partial-file resume.
