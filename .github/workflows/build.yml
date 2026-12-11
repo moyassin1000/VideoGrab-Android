@@ -6,6 +6,7 @@ on:
       - '.github/workflows/build.yml'
       - 'ci/create_delta_preview.py'
       - 'ci/DELIVERY.md'
+      - 'docs/FEATURE_AUDIT.md'
   workflow_dispatch:
 permissions:
   contents: write

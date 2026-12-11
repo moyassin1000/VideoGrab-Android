@@ -1,0 +1,62 @@
+# VideoGrab feature audit and module map
+
+Audit scope: repository default branch at the time of this commit, including the Android application source, manifest, unit tests, instrumentation smoke runner, and GitHub Actions workflow.
+
+## User-requested features: implementation status
+
+### 1. Media library — already implemented
+
+- `LibraryStore` writes completed media into Android MediaStore under the app's Download folder and maintains a lightweight JSON index in app preferences.
+- `MainActivity` renders the library with search, media/source filters, sorting, thumbnails, saved-file count and total size.
+- Items can be opened, shared, removed from history, or deleted from device storage.
+- Video items can be opened in the timeline studio or quick media tools.
+- The app uses MediaStore content URIs; it does not require broad storage access.
+
+Relevant files: `LibraryStore.java`, `MainActivity.java`, `MediaIdentity.java`.
+
+### 2. Background download manager — already implemented
+
+- `DownloadService` is a user-visible foreground service with a persistent queue.
+- Queue state is saved across process restarts; interrupted `running` jobs are restored to the queue and yt-dlp uses `--continue` for partial files.
+- The UI supports queue status, progress, speed/ETA, pause, resume/retry, cancel/discard and removal of completed entries.
+- Notifications expose current activity and a Pause all action.
+- Existing controls include Wi-Fi-only downloads, a configurable parallel-job limit, battery-saver behavior, rate limiting, and optional subtitle retrieval.
+- The service acquires a bounded partial wake lock only while work is active and releases it when idle.
+- The current scheduled-download feature is deliberately a reminder: when a scheduled time is reached it prompts the user to open VideoGrab; it does not silently start a download while the app is closed.
+
+Relevant files: `DownloadService.java`, `MainActivity.java`, `ScheduleReceiver.java`, `ScheduleRules.java`, `BatchLinks.java`.
+
+Android platform note: the current implementation uses a `dataSync` foreground service. Android's current guidance recommends User-Initiated Data Transfer jobs for eligible long-running, user-started transfers on Android 14 and later. Android 15/16 impose additional foreground-service and job quota rules. A future migration should be designed and tested as a separate reliability change; do not add a second competing download engine.
+
+### 3. Video studio and quick media tools — already implemented
+
+- `TimelineStudio` provides source preview, start/end selection, crop ratio, rotation, brightness, contrast, saturation, volume and export quality.
+- Export uses the bundled FFmpeg engine and writes the result through `LibraryStore`.
+- `ExtraMedia` and `LocalTools` already cover quick media operations such as trimming, mute, audio extraction, frame capture, conversion/compression, GIF creation and multi-file merge.
+- The editor and quick tools share the existing output/library path; a duplicate editor pipeline is not needed.
+
+Relevant files: `TimelineStudio.java`, `StudioPlan.java`, `ExtraMedia.java`, `LocalTools.java`, `LibraryStore.java`.
+
+## Validation already present
+
+- `LibraryStoreTest`: MIME mapping for common saved media.
+- `StudioPlanTest`: edit-plan validation, quality presets and filter composition.
+- `ScheduleRulesTest`: scheduled-time and subtitle-language rules.
+- `MediaSmokeRunner`: FFmpeg startup, generated test media, merge/decode checks, timeline export, rotation/speed/GIF and silent-video edit.
+- `ci/smoke.sh`: emulator startup/navigation, language toggle, analysis-button gate and main tab checks.
+- `lintDebug` and `testDebugUnitTest` run in GitHub Actions.
+
+The latest successful workflow at audit time was Build 22 / app version 3.3.0. Its logs report successful lint/test Gradle tasks, successful emulator startup/navigation and manual-analysis gate, and `MEDIA_SMOKE_PASS`.
+
+## Cleanup decision
+
+The three requested feature groups were already connected to the app's UI and test paths. No duplicate implementation was added and no feature classes were deleted merely because they were not new: their call sites are part of the app. Deleting these classes would remove working functionality.
+
+No source behavior or download-engine request options were changed during this audit. This intentionally preserves the user's confirmed working YouTube, Facebook, Instagram and TikTok download flows.
+
+## Follow-up engineering items (not silently claimed as complete)
+
+1. Evaluate a JobScheduler User-Initiated Data Transfer implementation for Android 14+ while preserving the existing queue and yt-dlp execution semantics.
+2. Add device-level tests for real queue pause/resume and MediaStore library deletion; current smoke coverage is not a substitute for testing long downloads on a physical phone.
+3. Address the remaining Android Lint warnings in small, isolated changes. Current warnings include native Switch widget recommendations, dependency update suggestions, storage-space API suggestions, and localized dynamic text warnings. They are warnings, not evidence of unused classes.
+4. Keep release signing deferred until the user is ready to restore the permanent signing key. A delta patch is not directly installable; Android still requires the reconstructed APK to match the installed app's signing certificate.
