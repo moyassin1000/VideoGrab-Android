@@ -5,7 +5,7 @@ The app must remain responsive on low- and mid-range Android phones. Performance
 ## Runtime safeguards
 
 - Determine the Android memory class and available processor count at runtime.
-- Limit the library to 18, 24 or 36 new tiles per page; load more as the user approaches the end of the scroll view.
+- Use a recycled GridView so only visible media cells are created and rebound; the library must have no fixed 60-item cap.
 - Keep thumbnail decoding on one low-priority worker with a bounded task queue.
 - Bound the bitmap cache by allocated bytes (1–6 MiB, based on memory class), not by item count; evict it when Android reports memory pressure.
 - Decode the link-preview image to at most 480 px on devices with a memory class of 128 MiB or less, otherwise at most 720 px; reject preview payloads above 2 MiB.
@@ -21,7 +21,7 @@ Every performance-related change must pass:
 
 1. `gradle --no-daemon lintDebug testDebugUnitTest assembleDebug`.
 2. The Android emulator startup and media smoke tests in GitHub Actions.
-3. Library browsing with at least 500 indexed media entries, confirming the UI creates pages incrementally and does not create all thumbnail views at once.
+3. Library browsing with at least 500 indexed media entries, confirming GridView recycles cells, loads thumbnails for visible items, and does not create one view per saved file.
 4. Download tests at 1, 2 and 3 parallel jobs where the device permits them; verify low-memory, power-save and thermal restrictions reduce concurrency.
 5. FFmpeg compression, merge and timeline export tests; confirm no more than the device policy's configured thread/process limits are used.
 6. Physical-device checks for responsiveness, memory growth, CPU usage, temperature and battery drain during a long download and while browsing the library.
