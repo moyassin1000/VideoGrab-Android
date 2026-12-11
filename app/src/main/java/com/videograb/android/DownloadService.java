@@ -53,6 +53,8 @@ public class DownloadService extends Service {
     private int active;
     private boolean closing;
     private PowerManager.WakeLock wakeLock;
+    private long lastPersistAt;
+    private long lastNotificationAt;
 
     static final class Job {
         String id;
@@ -354,6 +356,12 @@ public class DownloadService extends Service {
         return capabilities != null && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
     }
 
+    private boolean isThermalRestricted() {
+        PowerManager manager = getSystemService(PowerManager.class);
+        return manager != null
+                && manager.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE;
+    }
+
     private boolean hasInternetConnection() {
         ConnectivityManager manager = getSystemService(ConnectivityManager.class);
         if (manager == null) return false;
@@ -521,15 +529,21 @@ public class DownloadService extends Service {
             boolean networkAllowed = permitted();
             boolean pending = false;
             boolean needsCpu = false;
+            boolean stateChanged = false;
             long now = System.currentTimeMillis();
-            int maxActive = (LibraryStore.prefs(DownloadService.this).getBoolean("batterySaver", false)
-                    || powerSaveEnabled())
-                    ? 1
-                    : BatchLinks.concurrency(
-                            LibraryStore.prefs(DownloadService.this).getInt("parallelJobs", 2));
+            boolean batterySaver = LibraryStore.prefs(DownloadService.this)
+                    .getBoolean("batterySaver", false);
+            boolean powerSave = powerSaveEnabled();
+            boolean thermalRestricted = isThermalRestricted();
+            int maxActive = ResourcePolicy.maxConcurrentDownloads(
+                    ResourcePolicy.memoryClassMb(DownloadService.this),
+                    Runtime.getRuntime().availableProcessors(),
+                    LibraryStore.prefs(DownloadService.this).getInt("parallelJobs", 2),
+                    batterySaver, powerSave, thermalRestricted);
 
             synchronized (LOCK) {
                 for (Job job : JOBS.values()) {
+                    String previousState = job.state;
                     if ("running".equals(job.state) && (!connected || !networkAllowed)) {
                         job.stop = true;
                         job.networkInterrupted = true;
@@ -560,7 +574,9 @@ public class DownloadService extends Service {
                             && now >= job.nextRetryAt) {
                         job.state = "queued";
                         job.nextRetryAt = 0;
-                        job.detail = (arabicUi() ? "جارٍ إعادة المحاولة تلقائياً…" : "Retrying automatically…");
+                        job.detail = (arabicUi()
+                                ? "جارٍ إعادة المحاولة تلقائياً…"
+                                : "Retrying automatically…");
                     }
                     if ("queued".equals(job.state) && !connected) {
                         job.state = "waiting_network";
@@ -578,6 +594,7 @@ public class DownloadService extends Service {
                         job.networkInterrupted = false;
                         pool.execute(() -> runJob(job));
                     }
+                    if (!previousState.equals(job.state)) stateChanged = true;
                     if ("queued".equals(job.state) || "waiting".equals(job.state)
                             || "waiting_network".equals(job.state) || "retry_wait".equals(job.state)
                             || "running".equals(job.state) || "stopping".equals(job.state)) {
@@ -586,16 +603,23 @@ public class DownloadService extends Service {
                     if ("running".equals(job.state) || "stopping".equals(job.state)) needsCpu = true;
                     if ("queued".equals(job.state) && connected && networkAllowed) needsCpu = true;
                 }
-                persist(DownloadService.this);
+                // Progress is checkpointed at most every 10 seconds; state transitions are immediate.
+                if (stateChanged || now - lastPersistAt >= 10_000L) {
+                    persist(DownloadService.this);
+                    lastPersistAt = now;
+                }
             }
 
             if (needsCpu) acquireWakeLock();
             else releaseWakeLock();
 
             NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager != null) manager.notify(NOTIFICATION_ID, notification());
+            if (manager != null && (stateChanged || now - lastNotificationAt >= 5_000L)) {
+                manager.notify(NOTIFICATION_ID, notification());
+                lastNotificationAt = now;
+            }
             if (pending || active > 0) {
-                main.postDelayed(this, needsCpu || active > 0 ? 1500 : 10000);
+                main.postDelayed(this, needsCpu || active > 0 ? 2_000 : 10_000);
             } else {
                 releaseWakeLock();
                 stopForeground(STOP_FOREGROUND_REMOVE);
@@ -605,6 +629,11 @@ public class DownloadService extends Service {
     };
 
     private void runJob(Job job) {
+        try {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        } catch (RuntimeException ignored) {
+            // Keep the transfer running if the platform rejects a priority adjustment.
+        }
         File directory = new File(getFilesDir(), "queue/" + job.id);
         try {
             if (!directory.exists() && !directory.mkdirs()) throw new IOException("Storage unavailable");
@@ -635,7 +664,10 @@ public class DownloadService extends Service {
                     && LibraryStore.prefs(this).getInt("rateKB", 0) == 0
                     && !LibraryStore.prefs(this).getBoolean("batterySaver", false)
                     && !powerSaveEnabled();
-            request.addOption("--concurrent-fragments", fastMode ? "4" : "1");
+            int fragments = ResourcePolicy.concurrentFragments(
+                    ResourcePolicy.memoryClassMb(this),
+                    Runtime.getRuntime().availableProcessors(), fastMode);
+            request.addOption("--concurrent-fragments", Integer.toString(fragments));
             int rateLimit = BatchLinks.rate(LibraryStore.prefs(this).getInt("rateKB", 0));
             if (rateLimit > 0) request.addOption("--limit-rate", rateLimit + "K");
             request.addOption("--newline");
