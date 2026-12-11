@@ -1,38 +1,740 @@
 package com.videograb.android;
-import android.app.*;import android.content.*;import android.net.*;import android.os.*;import org.json.*;import java.io.*;import java.util.*;import java.util.concurrent.*;import com.yausername.youtubedl_android.*;import kotlin.Unit;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+
+import com.yausername.youtubedl_android.YoutubeDL;
+import com.yausername.youtubedl_android.YoutubeDLRequest;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import kotlin.Unit;
+
+/** Persistent download queue executed by a user-visible foreground service. */
 public class DownloadService extends Service {
- private static final Object LOCK=new Object();private static final LinkedHashMap<String,Job> jobs=new LinkedHashMap<>();private static boolean loaded=false;private final Handler main=new Handler(Looper.getMainLooper());private final ExecutorService pool=Executors.newFixedThreadPool(3);private int active=0;private boolean closing=false;
- static final class Job {String id,url,selector,title,quality,key,state="queued",detail="",speed="";boolean fast;long scheduledAt;String subtitles="";volatile boolean stop;volatile boolean discard;int pct;long eta=-1;
- JSONObject json(){JSONObject j=new JSONObject();try{j.put("id",id).put("url",url).put("selector",selector).put("title",title).put("quality",quality).put("key",key).put("state",state).put("detail",detail).put("speed",speed).put("fast",fast).put("scheduledAt",scheduledAt).put("subtitles",subtitles).put("pct",pct).put("eta",eta);}catch(Exception ignored){}return j;}
- static Job from(JSONObject j){Job x=new Job();x.id=j.optString("id");x.url=j.optString("url");x.selector=j.optString("selector");x.title=j.optString("title");x.quality=j.optString("quality");x.key=j.optString("key");x.fast=j.optBoolean("fast",true);x.scheduledAt=j.optLong("scheduledAt",0);x.subtitles=ScheduleRules.safeLanguage(j.optString("subtitles",""));x.state=j.optString("state","paused");x.pct=j.optInt("pct");x.detail=j.optString("detail");return x;}}
- private static android.content.SharedPreferences prefs(Context c){return c.getSharedPreferences("downloads_v2",0);}
- private static void load(Context c){synchronized(LOCK){if(loaded)return;loaded=true;try{JSONArray a=new JSONArray(prefs(c).getString("jobs","[]"));for(int i=0;i<a.length();i++){Job j=Job.from(a.getJSONObject(i));if(j.state.equals("running")||j.state.equals("queued")||j.state.equals("waiting")||j.state.equals("stopping"))j.state="paused";jobs.put(j.id,j);}}catch(Exception ignored){}}}
- private static void persist(Context c){synchronized(LOCK){JSONArray a=new JSONArray();for(Job j:jobs.values())a.put(j.json());prefs(c).edit().putString("jobs",a.toString()).apply();}}
- static JSONArray snapshot(Context c){load(c);synchronized(LOCK){JSONArray a=new JSONArray();for(Job j:jobs.values())a.put(j.json());return a;}}
- static boolean enqueue(Context c,String url,String selector,String title,String quality,String key,boolean fast){return enqueue(c,url,selector,title,quality,key,fast,0,LibraryStore.prefs(c).getString("subtitleLanguage",""));}
- static boolean enqueue(Context c,String url,String selector,String title,String quality,String key,boolean fast,long scheduledAt,String subtitles){load(c);synchronized(LOCK){for(Job j:jobs.values())if(key.equals(j.key)&&!j.state.equals("done")&&!j.state.equals("canceled")&&!j.state.equals("failed"))return false;Job j=new Job();j.id=UUID.randomUUID().toString();j.url=url;j.selector=selector;j.title=title;j.quality=quality;j.key=key;j.fast=fast;j.scheduledAt=scheduledAt;j.subtitles=ScheduleRules.safeLanguage(subtitles);if(scheduledAt>0)j.state="scheduled";jobs.put(j.id,j);persist(c);}if(scheduledAt>0){try{ScheduleReceiver.refresh(c);}catch(RuntimeException ignored){}return true;}try{c.startForegroundService(new Intent(c,DownloadService.class));return true;}catch(Exception e){synchronized(LOCK){for(Job j:jobs.values())if(key.equals(j.key)&&j.state.equals("queued")){j.state="paused";j.detail="Open app to resume";}persist(c);}return false;}}
- static void command(Context c,String id,String action){load(c);synchronized(LOCK){Job j=jobs.get(id);if(j==null)return;if(action.equals("resume")&&(j.state.equals("paused")||j.state.equals("failed")||j.state.equals("waiting")||j.state.equals("scheduled"))){j.scheduledAt=0;j.stop=false;j.discard=false;j.state="queued";j.detail="";}else if(action.equals("pause")){if(j.state.equals("running")){j.stop=true;j.state="stopping";Engine.stopAsync(j.id);}else if(j.state.equals("queued")||j.state.equals("waiting")||j.state.equals("scheduled")){j.state="paused";j.scheduledAt=0;}}else if(action.equals("cancel")){if(j.state.equals("running")||j.state.equals("stopping")){j.stop=true;j.discard=true;j.state="stopping";Engine.stopAsync(j.id);}else{j.state="canceled";clean(new File(c.getFilesDir(),"queue/"+j.id));}}else if(action.equals("remove")&&(j.state.equals("done")||j.state.equals("canceled")||j.state.equals("failed"))){jobs.remove(id);clean(new File(c.getFilesDir(),"queue/"+id));}persist(c);}try{ScheduleReceiver.refresh(c);}catch(RuntimeException ignored){}if(action.equals("resume"))try{c.startForegroundService(new Intent(c,DownloadService.class));}catch(Exception ignored){}}
- static void activateDue(Context c){load(c);ArrayList<Job> due=new ArrayList<>();synchronized(LOCK){for(Job j:jobs.values())if(ScheduleRules.due(j.state,j.scheduledAt,System.currentTimeMillis())){j.state="queued";due.add(j);}if(!due.isEmpty())persist(c);}
-  if(due.isEmpty())return;try{c.startForegroundService(new Intent(c,DownloadService.class));}catch(RuntimeException e){synchronized(LOCK){for(Job j:due)if("queued".equals(j.state))j.state="scheduled";persist(c);}}try{ScheduleReceiver.refresh(c);}catch(RuntimeException ignored){}
- }
- static boolean wifi(Context c){ConnectivityManager cm=(ConnectivityManager)c.getSystemService(CONNECTIVITY_SERVICE);if(cm==null)return false;NetworkCapabilities n=cm.getNetworkCapabilities(cm.getActiveNetwork());return n!=null&&n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);}
- private boolean permitted(){return !LibraryStore.prefs(this).getBoolean("wifiOnly",false)||wifi(this);}
- @Override public IBinder onBind(Intent i){return null;}
- @Override public void onCreate(){super.onCreate();load(this);NotificationManager n=getSystemService(NotificationManager.class);n.createNotificationChannel(new NotificationChannel("downloads","VideoGrab downloads",NotificationManager.IMPORTANCE_LOW));}
- @Override public int onStartCommand(Intent i,int flags,int id){try{startForeground(41,notification());}catch(RuntimeException e){synchronized(LOCK){for(Job j:jobs.values())if(j.state.equals("queued")){j.state="paused";j.detail="Foreground service unavailable; resume from app";}persist(this);}stopSelf();return START_NOT_STICKY;}main.removeCallbacks(tick);main.post(tick);return START_NOT_STICKY;}
- private Notification notification(){int count=0;synchronized(LOCK){for(Job j:jobs.values())if(j.state.equals("running")||j.state.equals("queued")||j.state.equals("waiting")||j.state.equals("stopping"))count++;}boolean ar=LibraryStore.prefs(this).getBoolean("ar",false);PendingIntent pi=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);return new Notification.Builder(this,"downloads").setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("VideoGrab").setContentText(count+(ar?" تحميلات في القائمة":" downloads in queue")).setContentIntent(pi).setOnlyAlertOnce(true).setOngoing(count>0).build();}
- private final Runnable tick=new Runnable(){public void run(){if(closing)return;boolean pending=false;boolean network=permitted();synchronized(LOCK){for(Job j:jobs.values()){if(!network&&j.state.equals("running")){j.stop=true;j.state="stopping";j.detail="Wi-Fi";Engine.stopAsync(j.id);}if(j.state.equals("waiting")&&network)j.state="queued";if(j.state.equals("queued")&&!network)j.state="waiting";if(j.state.equals("queued")&&active<((LibraryStore.prefs(DownloadService.this).getBoolean("batterySaver",false)||getSystemService(PowerManager.class).isPowerSaveMode())?1:BatchLinks.concurrency(LibraryStore.prefs(DownloadService.this).getInt("parallelJobs",2)))){active++;j.state="running";j.stop=false;j.discard=false;pool.execute(()->runJob(j));}if(j.state.equals("queued")||j.state.equals("waiting")||j.state.equals("running")||j.state.equals("stopping"))pending=true;}persist(DownloadService.this);}getSystemService(NotificationManager.class).notify(41,notification());if(pending||active>0)main.postDelayed(this,1500);else{stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}}};
- private void runJob(Job j){File dir=new File(getFilesDir(),"queue/"+j.id);try{if(!dir.exists()&&!dir.mkdirs())throw new IOException("Storage unavailable");if(dir.getUsableSpace()<32L*1024*1024)throw new IOException("Not enough free storage");synchronized(LOCK){j.detail=LibraryStore.prefs(this).getBoolean("ar",false)?"جارٍ تجهيز محرك التحميل…":"Preparing download engine…";}Engine.prepareForUse(this,true);synchronized(LOCK){j.detail="";}if(j.stop)throw new InterruptedIOException();boolean audio=j.selector.equals("audio");YoutubeDLRequest r=new YoutubeDLRequest(j.url);Engine.addFacebookImpersonation(r,j.url);r.addOption("--no-playlist");r.addOption("--continue");r.addOption("--no-mtime");r.addOption("--restrict-filenames");r.addOption("--socket-timeout","20");r.addOption("--retries","3");r.addOption("--fragment-retries","3");r.addOption("--concurrent-fragments",j.fast&&LibraryStore.prefs(this).getInt("rateKB",0)==0&&!LibraryStore.prefs(this).getBoolean("batterySaver",false)&&!getSystemService(PowerManager.class).isPowerSaveMode()?"4":"1");int cap=BatchLinks.rate(LibraryStore.prefs(this).getInt("rateKB",0));if(cap>0)r.addOption("--limit-rate",cap+"K");r.addOption("--newline");r.addOption("-o",new File(dir,"%(title).150s-%(id)s.%(ext)s").getAbsolutePath());if(audio){r.addOption("-f","bestaudio/best");r.addOption("-x");r.addOption("--audio-format","mp3");r.addOption("--audio-quality","0");}else{r.addOption("-f",j.selector);r.addOption("--merge-output-format","mp4/mkv");}
- YoutubeDL.INSTANCE.execute(r,j.id,(p,eta,line)->{if(j.stop)Engine.stopAsync(j.id);synchronized(LOCK){j.pct=Math.max(0,Math.min(99,p.intValue()));j.eta=eta;java.util.regex.Matcher m=java.util.regex.Pattern.compile("([0-9.]+\\s*(?:[KMG]i?B|B)/s)",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(line==null?"":line);if(m.find())j.speed=m.group(1);}return Unit.INSTANCE;});if(j.stop)throw new InterruptedIOException();
- File[] fs=dir.listFiles((d,n)->audio?n.endsWith(".mp3"):n.toLowerCase(Locale.ROOT).matches(".*\\.(mp4|webm|mkv|mov|m4v|3gp|avi|flv|ts)$"));if(fs==null||fs.length==0)throw new IOException("No media file");for(File f:fs){if(j.stop)throw new InterruptedIOException();Uri u=LibraryStore.save(this,f,f.getName(),()->j.stop);JSONObject item=new JSONObject().put("name",f.getName()).put("uri",u.toString()).put("type",LibraryStore.mime(f.getName())).put("title",j.title).put("source",Platforms.detect(j.url)).put("quality",j.quality).put("key",j.key).put("bytes",f.length()).put("time",System.currentTimeMillis());LibraryStore.append(this,item);f.delete();}
- String subtitleNote="";
- if(!audio&&!j.subtitles.isEmpty()&&!j.stop){try{YoutubeDLRequest sub=new YoutubeDLRequest(j.url);Engine.addFacebookImpersonation(sub,j.url);sub.addOption("--no-playlist");sub.addOption("--skip-download");sub.addOption("--write-subs");sub.addOption("--sub-langs",j.subtitles);sub.addOption("--sub-format","vtt/srt");sub.addOption("--socket-timeout","15");sub.addOption("--retries","1");sub.addOption("--restrict-filenames");sub.addOption("-o",new File(dir,"%(title).150s-%(id)s.%(ext)s").getAbsolutePath());YoutubeDL.INSTANCE.execute(sub,j.id,(p,eta,line)->{if(j.stop)Engine.stopAsync(j.id);return Unit.INSTANCE;});
- File[] captions=dir.listFiles((dd,n)->n.toLowerCase(Locale.ROOT).matches(".*\\.(vtt|srt)$"));int count=0;if(captions!=null)for(File f:captions){if(j.stop)break;Uri u=LibraryStore.save(this,f,f.getName(),()->j.stop);LibraryStore.append(this,new JSONObject().put("name",f.getName()).put("uri",u.toString()).put("type",LibraryStore.mime(f.getName())).put("title",f.getName()).put("source",Platforms.detect(j.url)).put("key",j.key+":subtitle:"+f.getName()).put("bytes",f.length()).put("time",System.currentTimeMillis()));count++;}
- boolean ar=LibraryStore.prefs(this).getBoolean("ar",false);subtitleNote=count==0?(ar?"تم حفظ الفيديو؛ لا توجد ترجمة متاحة":"Video saved; no matching captions available"):(ar?"تم حفظ ملفات الترجمة: ":"Caption files saved: ")+count;
- }catch(Exception ex){subtitleNote=(LibraryStore.prefs(this).getBoolean("ar",false)?"تم حفظ الفيديو؛ تعذر حفظ الترجمة: ":"Video saved; caption download failed: ")+ErrorDetails.summarize(ex,300);}}
- synchronized(LOCK){j.state="done";j.pct=100;j.detail=subtitleNote;}clean(dir);
- }catch(Throwable e){synchronized(LOCK){if(j.stop){j.state=j.discard?"canceled":!permitted()?"waiting":"paused";j.detail="";}else{j.state="failed";String raw=ErrorDetails.summarize(e,600);j.detail=AccessIssue.message(AccessIssue.classify(raw),LibraryStore.prefs(this).getBoolean("ar",false))+"\n"+raw;}}if(j.discard)clean(dir);}finally{main.post(()->{active=Math.max(0,active-1);persist(this);});}}
- private static void clean(File f){File[] a=f.listFiles();if(a!=null)for(File x:a)clean(x);f.delete();}
- @Override public void onDestroy(){closing=true;main.removeCallbacks(tick);synchronized(LOCK){for(Job j:jobs.values())if(j.state.equals("running")||j.state.equals("stopping")){j.stop=true;Engine.stopAsync(j.id);}}pool.shutdown();persist(this);super.onDestroy();}
- @Override public void onTimeout(int startId,int fgsType){synchronized(LOCK){for(Job j:jobs.values())if(j.state.equals("running")){j.stop=true;Engine.stopAsync(j.id);}}stopSelf();}
+    private static final Object LOCK = new Object();
+    private static final LinkedHashMap<String, Job> JOBS = new LinkedHashMap<>();
+    private static final String PREFS = "downloads_v2";
+    private static final String JOBS_KEY = "jobs";
+    private static final String CHANNEL_ID = "downloads";
+    private static final int NOTIFICATION_ID = 41;
+    private static final String ACTION_PAUSE_ALL = "com.videograb.android.action.PAUSE_ALL";
+    private static final String ACTION_RESUME_ALL = "com.videograb.android.action.RESUME_ALL";
+    private static final long WAKE_LOCK_TIMEOUT_MS = TimeUnit.HOURS.toMillis(5);
+
+    private static boolean loaded;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService pool = Executors.newFixedThreadPool(3);
+    private int active;
+    private boolean closing;
+    private PowerManager.WakeLock wakeLock;
+
+    static final class Job {
+        String id;
+        String url;
+        String selector;
+        String title;
+        String quality;
+        String key;
+        String state = "queued";
+        String detail = "";
+        String speed = "";
+        String subtitles = "";
+        boolean fast;
+        long scheduledAt;
+        volatile boolean stop;
+        volatile boolean discard;
+        int pct;
+        long eta = -1;
+
+        JSONObject toJson() {
+            JSONObject json = new JSONObject();
+            try {
+                json.put("id", id).put("url", url).put("selector", selector)
+                        .put("title", title).put("quality", quality).put("key", key)
+                        .put("state", state).put("detail", detail).put("speed", speed)
+                        .put("fast", fast).put("scheduledAt", scheduledAt)
+                        .put("subtitles", subtitles).put("pct", pct).put("eta", eta);
+            } catch (Exception ignored) {
+                // Persist fields already written.
+            }
+            return json;
+        }
+
+        static Job fromJson(JSONObject json) {
+            Job job = new Job();
+            job.id = json.optString("id");
+            job.url = json.optString("url");
+            job.selector = json.optString("selector");
+            job.title = json.optString("title");
+            job.quality = json.optString("quality");
+            job.key = json.optString("key");
+            job.fast = json.optBoolean("fast", true);
+            job.scheduledAt = json.optLong("scheduledAt", 0);
+            job.subtitles = ScheduleRules.safeLanguage(json.optString("subtitles", ""));
+            job.state = json.optString("state", "paused");
+            job.pct = json.optInt("pct");
+            job.detail = json.optString("detail");
+            if ("running".equals(job.state)) {
+                // yt-dlp uses --continue; a restarted service can resume partial media.
+                job.state = "queued";
+            } else if ("stopping".equals(job.state)) {
+                // A stop may mean pause or cancel; require an explicit user resume.
+                job.state = "paused";
+            }
+            return job;
+        }
+    }
+
+    private static android.content.SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private static void load(Context context) {
+        synchronized (LOCK) {
+            if (loaded) return;
+            loaded = true;
+            try {
+                JSONArray saved = new JSONArray(preferences(context).getString(JOBS_KEY, "[]"));
+                for (int i = 0; i < saved.length(); i++) {
+                    JSONObject item = saved.optJSONObject(i);
+                    if (item == null) continue;
+                    Job job = Job.fromJson(item);
+                    if (job.id != null && !job.id.isEmpty()) JOBS.put(job.id, job);
+                }
+            } catch (Exception error) {
+                android.util.Log.w("VideoGrabDownloads", "Could not restore download queue", error);
+            }
+        }
+    }
+
+    private static void persist(Context context) {
+        synchronized (LOCK) {
+            JSONArray saved = new JSONArray();
+            for (Job job : JOBS.values()) saved.put(job.toJson());
+            preferences(context).edit().putString(JOBS_KEY, saved.toString()).apply();
+        }
+    }
+
+    static JSONArray snapshot(Context context) {
+        load(context);
+        synchronized (LOCK) {
+            JSONArray result = new JSONArray();
+            for (Job job : JOBS.values()) result.put(job.toJson());
+            return result;
+        }
+    }
+
+    static boolean enqueue(Context context, String url, String selector, String title,
+                           String quality, String key, boolean fast) {
+        return enqueue(context, url, selector, title, quality, key, fast, 0,
+                LibraryStore.prefs(context).getString("subtitleLanguage", ""));
+    }
+
+    static boolean enqueue(Context context, String url, String selector, String title,
+                           String quality, String key, boolean fast, long scheduledAt,
+                           String subtitles) {
+        load(context);
+        synchronized (LOCK) {
+            for (Job existing : JOBS.values()) {
+                if (key.equals(existing.key) && !"done".equals(existing.state)
+                        && !"canceled".equals(existing.state) && !"failed".equals(existing.state)) {
+                    return false;
+                }
+            }
+            Job job = new Job();
+            job.id = UUID.randomUUID().toString();
+            job.url = url;
+            job.selector = selector;
+            job.title = title;
+            job.quality = quality;
+            job.key = key;
+            job.fast = fast;
+            job.scheduledAt = scheduledAt;
+            job.subtitles = ScheduleRules.safeLanguage(subtitles);
+            if (scheduledAt > 0) job.state = "scheduled";
+            JOBS.put(job.id, job);
+            persist(context);
+        }
+        if (scheduledAt > 0) {
+            refreshSchedule(context);
+            return true;
+        }
+        return startService(context);
+    }
+
+    static void ensureRunning(Context context) {
+        load(context);
+        boolean pending = false;
+        synchronized (LOCK) {
+            for (Job job : JOBS.values()) {
+                if ("queued".equals(job.state) || "waiting".equals(job.state)) {
+                    pending = true;
+                    break;
+                }
+            }
+        }
+        if (pending) startService(context);
+    }
+
+    private static boolean startService(Context context) {
+        try {
+            context.startForegroundService(new Intent(context, DownloadService.class));
+            return true;
+        } catch (RuntimeException error) {
+            android.util.Log.w("VideoGrabDownloads", "Could not start foreground download service", error);
+            synchronized (LOCK) {
+                for (Job job : JOBS.values()) {
+                    if ("queued".equals(job.state)) {
+                        job.state = "paused";
+                        job.detail = "Open VideoGrab and resume this download.";
+                    }
+                }
+                persist(context);
+            }
+            return false;
+        }
+    }
+
+    static void command(Context context, String id, String action) {
+        load(context);
+        synchronized (LOCK) {
+            Job job = JOBS.get(id);
+            if (job == null) return;
+            if ("resume".equals(action)
+                    && ("paused".equals(job.state) || "failed".equals(job.state)
+                    || "waiting".equals(job.state) || "scheduled".equals(job.state))) {
+                job.scheduledAt = 0;
+                job.stop = false;
+                job.discard = false;
+                job.state = "queued";
+                job.detail = "";
+            } else if ("pause".equals(action)) {
+                if ("running".equals(job.state)) {
+                    job.stop = true;
+                    job.state = "stopping";
+                    Engine.stopAsync(job.id);
+                } else if ("queued".equals(job.state) || "waiting".equals(job.state)
+                        || "scheduled".equals(job.state)) {
+                    job.state = "paused";
+                    job.scheduledAt = 0;
+                }
+            } else if ("cancel".equals(action)) {
+                if ("running".equals(job.state) || "stopping".equals(job.state)) {
+                    job.stop = true;
+                    job.discard = true;
+                    job.state = "stopping";
+                    Engine.stopAsync(job.id);
+                } else {
+                    job.state = "canceled";
+                    clean(new File(context.getFilesDir(), "queue/" + job.id));
+                }
+            } else if ("remove".equals(action)
+                    && ("done".equals(job.state) || "canceled".equals(job.state)
+                    || "failed".equals(job.state))) {
+                JOBS.remove(id);
+                clean(new File(context.getFilesDir(), "queue/" + id));
+            }
+            persist(context);
+        }
+        refreshSchedule(context);
+        if ("resume".equals(action)) startService(context);
+    }
+
+    static void pauseAll(Context context) {
+        load(context);
+        synchronized (LOCK) {
+            for (Job job : JOBS.values()) {
+                if ("running".equals(job.state)) {
+                    job.stop = true;
+                    job.state = "stopping";
+                    Engine.stopAsync(job.id);
+                } else if ("queued".equals(job.state) || "waiting".equals(job.state)) {
+                    job.state = "paused";
+                }
+            }
+            persist(context);
+        }
+    }
+
+    static void resumeAll(Context context) {
+        load(context);
+        synchronized (LOCK) {
+            for (Job job : JOBS.values()) {
+                if ("paused".equals(job.state)) {
+                    job.stop = false;
+                    job.discard = false;
+                    job.state = "queued";
+                    job.detail = "";
+                }
+            }
+            persist(context);
+        }
+        startService(context);
+    }
+
+    static void activateDue(Context context) {
+        load(context);
+        ArrayList<Job> due = new ArrayList<>();
+        synchronized (LOCK) {
+            for (Job job : JOBS.values()) {
+                if (ScheduleRules.due(job.state, job.scheduledAt, System.currentTimeMillis())) {
+                    job.state = "queued";
+                    due.add(job);
+                }
+            }
+            if (!due.isEmpty()) persist(context);
+        }
+        if (!due.isEmpty()) {
+            startService(context);
+            refreshSchedule(context);
+        }
+    }
+
+    private static void refreshSchedule(Context context) {
+        try {
+            ScheduleReceiver.refresh(context);
+        } catch (RuntimeException error) {
+            android.util.Log.w("VideoGrabDownloads", "Could not refresh scheduled reminders", error);
+        }
+    }
+
+    static boolean wifi(Context context) {
+        ConnectivityManager manager =
+                (ConnectivityManager) context.getSystemService(CONNECTIVITY_SERVICE);
+        if (manager == null) return false;
+        NetworkCapabilities capabilities = manager.getNetworkCapabilities(manager.getActiveNetwork());
+        return capabilities != null && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+    }
+
+    private boolean permitted() {
+        return !LibraryStore.prefs(this).getBoolean("wifiOnly", false) || wifi(this);
+    }
+
+    private boolean powerSaveEnabled() {
+        PowerManager manager = getSystemService(PowerManager.class);
+        return manager != null && manager.isPowerSaveMode();
+    }
+
+    private void acquireWakeLock() {
+        PowerManager manager = getSystemService(PowerManager.class);
+        if (manager == null) return;
+        if (wakeLock == null) {
+            wakeLock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "VideoGrab:Downloads");
+            wakeLock.setReferenceCounted(false);
+        }
+        if (!wakeLock.isHeld()) wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS);
+    }
+
+    private void releaseWakeLock() {
+        if (wakeLock != null && wakeLock.isHeld()) {
+            try {
+                wakeLock.release();
+            } catch (RuntimeException ignored) {
+                // The OS may already have released the timed wake lock.
+            }
+        }
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        load(this);
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager != null) {
+            manager.createNotificationChannel(new NotificationChannel(
+                    CHANNEL_ID, "VideoGrab downloads", NotificationManager.IMPORTANCE_LOW));
+        }
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        try {
+            startForeground(NOTIFICATION_ID, notification());
+        } catch (RuntimeException error) {
+            synchronized (LOCK) {
+                for (Job job : JOBS.values()) {
+                    if ("queued".equals(job.state)) {
+                        job.state = "paused";
+                        job.detail = "Foreground service unavailable; resume from VideoGrab.";
+                    }
+                }
+                persist(this);
+            }
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        if (intent != null && ACTION_PAUSE_ALL.equals(intent.getAction())) {
+            pauseAll(this);
+        } else if (intent != null && ACTION_RESUME_ALL.equals(intent.getAction())) {
+            resumeAll(this);
+        }
+        main.removeCallbacks(tick);
+        main.post(tick);
+        return START_STICKY;
+    }
+
+    private Notification notification() {
+        int running = 0;
+        int pending = 0;
+        int paused = 0;
+        int progress = 0;
+        String currentTitle = "";
+        synchronized (LOCK) {
+            for (Job job : JOBS.values()) {
+                if ("running".equals(job.state)) {
+                    running++;
+                    progress += job.pct;
+                    if (currentTitle.isEmpty()) currentTitle = job.title;
+                }
+                if ("queued".equals(job.state) || "waiting".equals(job.state)
+                        || "stopping".equals(job.state)) pending++;
+                if ("paused".equals(job.state)) paused++;
+            }
+        }
+
+        boolean arabic = LibraryStore.prefs(this).getBoolean("ar", false);
+        String title = currentTitle.isEmpty() ? "VideoGrab" : currentTitle;
+        String detail = (pending + running) + (arabic ? " تنزيلات في القائمة" : " downloads in queue");
+        Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(title)
+                .setContentText(detail)
+                .setOnlyAlertOnce(true)
+                .setOngoing(pending > 0 || running > 0)
+                .setContentIntent(PendingIntent.getActivity(
+                        this, 0,
+                        new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+
+        if (running > 0) builder.setProgress(100, progress / running, false);
+        if (pending > 0 || running > 0) {
+            builder.addAction(android.R.drawable.ic_media_pause,
+                    arabic ? "إيقاف الكل" : "Pause all",
+                    serviceAction(ACTION_PAUSE_ALL, 51));
+        } else if (paused > 0) {
+            builder.addAction(android.R.drawable.ic_media_play,
+                    arabic ? "استكمال الكل" : "Resume all",
+                    serviceAction(ACTION_RESUME_ALL, 52));
+        }
+        return builder.build();
+    }
+
+    private PendingIntent serviceAction(String action, int requestCode) {
+        Intent intent = new Intent(this, DownloadService.class).setAction(action);
+        return PendingIntent.getService(
+                this, requestCode, intent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            if (closing) return;
+            boolean networkAllowed = permitted();
+            boolean pending = false;
+            boolean needsCpu = false;
+            int maxActive = (LibraryStore.prefs(DownloadService.this).getBoolean("batterySaver", false)
+                    || powerSaveEnabled())
+                    ? 1
+                    : BatchLinks.concurrency(
+                            LibraryStore.prefs(DownloadService.this).getInt("parallelJobs", 2));
+
+            synchronized (LOCK) {
+                for (Job job : JOBS.values()) {
+                    if (!networkAllowed && "running".equals(job.state)) {
+                        job.stop = true;
+                        job.state = "stopping";
+                        job.detail = "Waiting for Wi-Fi";
+                        Engine.stopAsync(job.id);
+                    }
+                    if ("waiting".equals(job.state) && networkAllowed) job.state = "queued";
+                    if ("queued".equals(job.state) && !networkAllowed) job.state = "waiting";
+
+                    if ("queued".equals(job.state) && active < maxActive) {
+                        active++;
+                        job.state = "running";
+                        job.stop = false;
+                        job.discard = false;
+                        pool.execute(() -> runJob(job));
+                    }
+
+                    if ("queued".equals(job.state) || "waiting".equals(job.state)
+                            || "running".equals(job.state) || "stopping".equals(job.state)) {
+                        pending = true;
+                    }
+                    if ("running".equals(job.state)) needsCpu = true;
+                    if ("queued".equals(job.state) && networkAllowed) needsCpu = true;
+                }
+                persist(DownloadService.this);
+            }
+
+            if (needsCpu) acquireWakeLock();
+            else releaseWakeLock();
+
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) manager.notify(NOTIFICATION_ID, notification());
+            if (pending || active > 0) {
+                main.postDelayed(this, 1500);
+            } else {
+                releaseWakeLock();
+                stopForeground(STOP_FOREGROUND_REMOVE);
+                stopSelf();
+            }
+        }
+    };
+
+    private void runJob(Job job) {
+        File directory = new File(getFilesDir(), "queue/" + job.id);
+        try {
+            if (!directory.exists() && !directory.mkdirs()) throw new IOException("Storage unavailable");
+            if (directory.getUsableSpace() < 32L * 1024 * 1024) {
+                throw new IOException("Not enough free storage");
+            }
+            synchronized (LOCK) {
+                job.detail = LibraryStore.prefs(this).getBoolean("ar", false)
+                        ? "جارٍ تجهيز محرك التحميل…" : "Preparing download engine…";
+            }
+            Engine.prepareForUse(this, true);
+            synchronized (LOCK) {
+                job.detail = "";
+            }
+            if (job.stop) throw new InterruptedIOException("Stopped");
+
+            boolean audio = "audio".equals(job.selector);
+            YoutubeDLRequest request = new YoutubeDLRequest(job.url);
+            Engine.addFacebookImpersonation(request, job.url);
+            request.addOption("--no-playlist");
+            request.addOption("--continue");
+            request.addOption("--no-mtime");
+            request.addOption("--restrict-filenames");
+            request.addOption("--socket-timeout", "20");
+            request.addOption("--retries", "3");
+            request.addOption("--fragment-retries", "3");
+            boolean fastMode = job.fast
+                    && LibraryStore.prefs(this).getInt("rateKB", 0) == 0
+                    && !LibraryStore.prefs(this).getBoolean("batterySaver", false)
+                    && !powerSaveEnabled();
+            request.addOption("--concurrent-fragments", fastMode ? "4" : "1");
+            int rateLimit = BatchLinks.rate(LibraryStore.prefs(this).getInt("rateKB", 0));
+            if (rateLimit > 0) request.addOption("--limit-rate", rateLimit + "K");
+            request.addOption("--newline");
+            request.addOption("-o", new File(directory, "%(title).150s-%(id)s.%(ext)s").getAbsolutePath());
+
+            if (audio) {
+                request.addOption("-f", "bestaudio/best");
+                request.addOption("-x");
+                request.addOption("--audio-format", "mp3");
+                request.addOption("--audio-quality", "0");
+            } else {
+                request.addOption("-f", job.selector);
+                request.addOption("--merge-output-format", "mp4/mkv");
+            }
+
+            YoutubeDL.INSTANCE.execute(request, job.id, (percent, eta, line) -> {
+                if (job.stop) Engine.stopAsync(job.id);
+                synchronized (LOCK) {
+                    job.pct = Math.max(0, Math.min(99, percent.intValue()));
+                    job.eta = eta;
+                    Matcher matcher = Pattern.compile(
+                            "([0-9.]+\\s*(?:[KMG]i?B|B)/s)", Pattern.CASE_INSENSITIVE)
+                            .matcher(line == null ? "" : line);
+                    if (matcher.find()) job.speed = matcher.group(1);
+                }
+                return Unit.INSTANCE;
+            });
+            if (job.stop) throw new InterruptedIOException("Stopped");
+
+            File[] mediaFiles = directory.listFiles((dir, name) -> audio
+                    ? name.toLowerCase(Locale.ROOT).endsWith(".mp3")
+                    : name.toLowerCase(Locale.ROOT).matches(
+                            ".*\\.(mp4|webm|mkv|mov|m4v|3gp|avi|flv|ts)$"));
+            if (mediaFiles == null || mediaFiles.length == 0) {
+                throw new IOException("No media file was produced");
+            }
+            for (File file : mediaFiles) {
+                if (job.stop) throw new InterruptedIOException("Stopped");
+                Uri saved = LibraryStore.save(this, file, file.getName(), () -> job.stop);
+                LibraryStore.append(this, new JSONObject()
+                        .put("name", file.getName())
+                        .put("uri", saved.toString())
+                        .put("type", LibraryStore.mime(file.getName()))
+                        .put("title", job.title)
+                        .put("source", Platforms.detect(job.url))
+                        .put("quality", job.quality)
+                        .put("key", job.key)
+                        .put("bytes", file.length())
+                        .put("time", System.currentTimeMillis()));
+                file.delete();
+            }
+
+            String subtitleNote = "";
+            if (!audio && !job.subtitles.isEmpty() && !job.stop) {
+                subtitleNote = downloadSubtitles(job, directory);
+            }
+            synchronized (LOCK) {
+                job.state = "done";
+                job.pct = 100;
+                job.detail = subtitleNote;
+            }
+            clean(directory);
+        } catch (Throwable error) {
+            synchronized (LOCK) {
+                if (job.stop) {
+                    if (job.discard) {
+                        job.state = "canceled";
+                        job.detail = "";
+                    } else if (!permitted()) {
+                        job.state = "waiting";
+                        job.detail = "Wi-Fi is required by your download settings.";
+                    } else {
+                        job.state = "paused";
+                    }
+                } else {
+                    job.state = "failed";
+                    String raw = ErrorDetails.summarize(error, 600);
+                    job.detail = AccessIssue.message(
+                            AccessIssue.classify(raw),
+                            LibraryStore.prefs(this).getBoolean("ar", false))
+                            + "\n" + raw;
+                }
+            }
+            if (job.discard) clean(directory);
+        } finally {
+            main.post(() -> {
+                active = Math.max(0, active - 1);
+                persist(this);
+            });
+        }
+    }
+
+    private String downloadSubtitles(Job job, File directory) {
+        try {
+            YoutubeDLRequest request = new YoutubeDLRequest(job.url);
+            Engine.addFacebookImpersonation(request, job.url);
+            request.addOption("--no-playlist");
+            request.addOption("--skip-download");
+            request.addOption("--write-subs");
+            request.addOption("--sub-langs", job.subtitles);
+            request.addOption("--sub-format", "vtt/srt");
+            request.addOption("--socket-timeout", "15");
+            request.addOption("--retries", "1");
+            request.addOption("--restrict-filenames");
+            request.addOption("-o", new File(directory, "%(title).150s-%(id)s.%(ext)s").getAbsolutePath());
+
+            YoutubeDL.INSTANCE.execute(request, job.id, (percent, eta, line) -> {
+                if (job.stop) Engine.stopAsync(job.id);
+                return Unit.INSTANCE;
+            });
+
+            File[] captions = directory.listFiles((dir, name) ->
+                    name.toLowerCase(Locale.ROOT).matches(".*\\.(vtt|srt)$"));
+            int count = 0;
+            if (captions != null) {
+                for (File file : captions) {
+                    if (job.stop) break;
+                    Uri saved = LibraryStore.save(this, file, file.getName(), () -> job.stop);
+                    LibraryStore.append(this, new JSONObject()
+                            .put("name", file.getName())
+                            .put("uri", saved.toString())
+                            .put("type", LibraryStore.mime(file.getName()))
+                            .put("title", file.getName())
+                            .put("source", Platforms.detect(job.url))
+                            .put("key", job.key + ":subtitle:" + file.getName())
+                            .put("bytes", file.length())
+                            .put("time", System.currentTimeMillis()));
+                    count++;
+                }
+            }
+            boolean arabic = LibraryStore.prefs(this).getBoolean("ar", false);
+            if (count == 0) return arabic
+                    ? "تم حفظ الفيديو؛ لا توجد ترجمة متاحة"
+                    : "Video saved; no matching captions available";
+            return (arabic ? "تم حفظ ملفات الترجمة: " : "Caption files saved: ") + count;
+        } catch (Exception error) {
+            boolean arabic = LibraryStore.prefs(this).getBoolean("ar", false);
+            return (arabic ? "تم حفظ الفيديو؛ تعذر حفظ الترجمة: "
+                    : "Video saved; caption download failed: ")
+                    + ErrorDetails.summarize(error, 300);
+        }
+    }
+
+    private static void clean(File directory) {
+        File[] children = directory.listFiles();
+        if (children != null) {
+            for (File child : children) clean(child);
+        }
+        directory.delete();
+    }
+
+    @Override
+    public void onDestroy() {
+        closing = true;
+        main.removeCallbacks(tick);
+        synchronized (LOCK) {
+            for (Job job : JOBS.values()) {
+                if ("running".equals(job.state) || "stopping".equals(job.state)) {
+                    job.stop = true;
+                    Engine.stopAsync(job.id);
+                    job.state = "paused";
+                }
+            }
+            persist(this);
+        }
+        pool.shutdown();
+        releaseWakeLock();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onTimeout(int startId, int foregroundServiceType) {
+        synchronized (LOCK) {
+            for (Job job : JOBS.values()) {
+                if ("running".equals(job.state)) {
+                    job.stop = true;
+                    job.state = "stopping";
+                    job.detail = "Paused by Android's background transfer time limit. Open VideoGrab to resume.";
+                    Engine.stopAsync(job.id);
+                } else if ("queued".equals(job.state)) {
+                    job.state = "paused";
+                    job.detail = "Paused by Android's background transfer time limit. Open VideoGrab to resume.";
+                }
+            }
+            persist(this);
+        }
+        releaseWakeLock();
+        stopSelf();
+    }
 }
