@@ -46,18 +46,18 @@ Relevant files: `TimelineStudio.java`, `StudioPlan.java`, `ExtraMedia.java`, `Lo
 - `ci/smoke.sh`: emulator startup/navigation, language toggle, analysis-button gate and main tab checks.
 - `lintDebug` and `testDebugUnitTest` run in GitHub Actions.
 
-The latest successful workflow at audit time was Build 22 / app version 3.3.0. Its logs report successful lint/test Gradle tasks, successful emulator startup/navigation and manual-analysis gate, and `MEDIA_SMOKE_PASS`.
+The latest successful validation for the recovery and media-grid implementation was Build 22 / app version 3.3.0. The next package increments to Build 23 / app version 3.3.1. Its logs report successful lint/test Gradle tasks, successful emulator startup/navigation and manual-analysis gate, and `MEDIA_SMOKE_PASS`.
 
 ## Cleanup decision
 
 The media library, background queue and video tools were already connected to the app. The library now presents saved media as a responsive thumbnail grid. Background downloads distinguish internet loss, Wi-Fi-only waiting and transient server/transport errors; they preserve partial files and retry temporary failures with bounded exponential backoff. No rename feature was added because the user wants renaming to remain available through the phone's file manager.
 
-No source behavior or download-engine request options were changed during this audit. This intentionally preserves the user's confirmed working YouTube, Facebook, Instagram and TikTok download flows.
+No platform-specific extraction options or downloader engine logic were changed. The confirmed working YouTube, Facebook, Instagram and TikTok flows remain on the same yt-dlp engine and request configuration.
 
 ## Follow-up engineering items (not silently claimed as complete)
 
 1. Evaluate a JobScheduler User-Initiated Data Transfer implementation for Android 14+ while preserving the existing queue and yt-dlp execution semantics.
 2. Add device-level tests for real queue pause/resume and MediaStore library deletion; current smoke coverage is not a substitute for testing long downloads on a physical phone.
 3. The grid currently shows the first 60 filtered records; pagination or incremental loading remains a possible future enhancement.
-4. Address the remaining Android Lint warnings in small, isolated changes. Current warnings include native Switch widget recommendations, dependency update suggestions, storage-space API suggestions, and localized dynamic text warnings. They are warnings, not evidence of unused classes.
+4. Replace native switches with AppCompat SwitchCompat controls and keep lint output clean on the next CI run. Build 22 reported three switch-style warnings; no unused-class finding was reported in the captured lint output.
 5. Keep release signing deferred until the user is ready to restore the permanent signing key. A delta patch is not directly installable; Android still requires the reconstructed APK to match the installed app's signing certificate.

@@ -1,12 +1,17 @@
 package com.videograb.android;
 
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** Retry policy for temporary transport and server failures; access/permission errors are not retried. */
 final class DownloadRecoveryPolicy {
     static final int MAX_AUTO_RETRIES = 6;
     static final long INITIAL_DELAY_MS = 15_000L;
     static final long MAX_DELAY_MS = 5 * 60_000L;
+
+    private static final Pattern RETRYABLE_HTTP_STATUS = Pattern.compile(
+            "\\bHTTP(?:\\s+Error|\\s+status|\\s+response)?\\s*[:=]?\\s*(?:408|425|429|5\\d{2})\\b",
+            Pattern.CASE_INSENSITIVE);
 
     private DownloadRecoveryPolicy() {}
 
@@ -27,6 +32,7 @@ final class DownloadRecoveryPolicy {
             if (current.getMessage() != null) message.append(' ').append(current.getMessage());
         }
         String value = message.toString().toLowerCase(Locale.ROOT);
+        if (RETRYABLE_HTTP_STATUS.matcher(value).find()) return true;
         String[] markers = {
                 "timed out", "timeout", "read timed out", "connection reset",
                 "connection aborted", "connection refused", "connection closed",
@@ -34,12 +40,7 @@ final class DownloadRecoveryPolicy {
                 "network is unreachable", "no route to host", "temporary failure in name resolution",
                 "name or service not known", "unable to resolve host", "unknown host",
                 "no address associated with hostname", "incomplete read", "unexpected eof",
-                "ssl: eof occurred", "tls handshake timeout", "temporary network failure",
-                "http error 408", "http error 425", "http error 429",
-                "http error 500", "http error 501", "http error 502",
-                "http error 503", "http error 504", "http error 505",
-                "http status 408", "http status 425", "http status 429",
-                "http status 500", "http status 502", "http status 503", "http status 504"
+                "ssl: eof occurred", "tls handshake timeout", "temporary network failure"
         };
         for (String marker : markers) {
             if (value.contains(marker)) return true;

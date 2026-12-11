@@ -367,6 +367,37 @@ public class DownloadService extends Service {
         return !LibraryStore.prefs(this).getBoolean("wifiOnly", false) || wifi(this);
     }
 
+    private boolean arabicUi() {
+        return LibraryStore.prefs(this).getBoolean("ar", false);
+    }
+
+    private String waitingForInternetMessage() {
+        return arabicUi()
+                ? "انقطع اتصال الإنترنت. سيتم استكمال التحميل تلقائياً عند عودته."
+                : "Internet connection lost. Download will resume automatically.";
+    }
+
+    private String waitingForWifiMessage() {
+        return arabicUi()
+                ? "في انتظار الاتصال عبر Wi-Fi حسب إعداداتك."
+                : waitingForWifiMessage();
+    }
+
+    private String connectionRestoredMessage() {
+        return arabicUi() ? "عاد الاتصال. جارٍ استكمال التحميل…" : connectionRestoredMessage();
+    }
+
+    private String automaticRetryMessage(int retryNumber, long delayMs) {
+        long seconds = Math.max(1, delayMs / 1000);
+        if (arabicUi()) {
+            return "انقطع الاتصال مؤقتاً. إعادة المحاولة تلقائياً "
+                    + retryNumber + "/" + DownloadRecoveryPolicy.MAX_AUTO_RETRIES
+                    + " خلال " + seconds + " ثانية.";
+        }
+        return "Temporary connection issue. Automatic retry " + retryNumber + "/"
+                + DownloadRecoveryPolicy.MAX_AUTO_RETRIES + " in " + seconds + "s.";
+    }
+
     private boolean powerSaveEnabled() {
         PowerManager manager = getSystemService(PowerManager.class);
         return manager != null && manager.isPowerSaveMode();
@@ -504,39 +535,39 @@ public class DownloadService extends Service {
                         job.networkInterrupted = true;
                         job.state = "stopping";
                         job.detail = connected
-                                ? "Waiting for Wi-Fi allowed by your settings."
-                                : "Internet connection lost. Waiting to resume…";
+                                ? waitingForWifiMessage()
+                                : waitingForInternetMessage();
                         Engine.stopAsync(job.id);
                     }
                     if ("waiting_network".equals(job.state) && connected) {
                         if (networkAllowed) {
                             job.state = "queued";
-                            job.detail = "Connection restored. Resuming download…";
+                            job.detail = connectionRestoredMessage();
                         } else {
                             job.state = "waiting";
-                            job.detail = "Waiting for Wi-Fi allowed by your settings.";
+                            job.detail = waitingForWifiMessage();
                         }
                     }
                     if ("waiting".equals(job.state) && connected && networkAllowed) {
                         job.state = "queued";
-                        job.detail = "Connection restored. Resuming download…";
+                        job.detail = connectionRestoredMessage();
                     }
                     if ("retry_wait".equals(job.state) && connected && !networkAllowed) {
                         job.state = "waiting";
-                        job.detail = "Waiting for Wi-Fi allowed by your settings.";
+                        job.detail = waitingForWifiMessage();
                     }
                     if ("retry_wait".equals(job.state) && connected && networkAllowed
                             && now >= job.nextRetryAt) {
                         job.state = "queued";
                         job.nextRetryAt = 0;
-                        job.detail = "Retrying automatically…";
+                        job.detail = (arabicUi() ? "جارٍ إعادة المحاولة تلقائياً…" : "Retrying automatically…");
                     }
                     if ("queued".equals(job.state) && !connected) {
                         job.state = "waiting_network";
-                        job.detail = "No internet connection. Download will resume automatically.";
+                        job.detail = waitingForInternetMessage();
                     } else if ("queued".equals(job.state) && !networkAllowed) {
                         job.state = "waiting";
-                        job.detail = "Waiting for Wi-Fi allowed by your settings.";
+                        job.detail = waitingForWifiMessage();
                     }
 
                     if ("queued".equals(job.state) && active < maxActive && connected && networkAllowed) {
@@ -680,11 +711,11 @@ public class DownloadService extends Service {
                         boolean connected = hasInternetConnection();
                         job.state = connected ? "waiting" : "waiting_network";
                         job.detail = connected
-                                ? "Waiting for Wi-Fi allowed by your settings."
-                                : "Internet connection lost. Partial file preserved; waiting to resume…";
+                                ? waitingForWifiMessage()
+                                : waitingForInternetMessage();
                     } else if (!permitted()) {
                         job.state = "waiting";
-                        job.detail = "Wi-Fi is required by your download settings.";
+                        job.detail = waitingForWifiMessage();
                     } else {
                         job.state = "paused";
                     }
@@ -692,23 +723,17 @@ public class DownloadService extends Service {
                 } else if (DownloadRecoveryPolicy.isTransientNetworkFailure(error)) {
                     if (!hasInternetConnection()) {
                         job.state = "waiting_network";
-                        job.detail = "Internet connection lost. Partial file preserved; waiting to resume…";
+                        job.detail = waitingForInternetMessage();
                         job.nextRetryAt = 0;
                     } else if (!permitted()) {
                         job.state = "waiting";
-                        job.detail = "Waiting for Wi-Fi allowed by your settings.";
+                        job.detail = waitingForWifiMessage();
                     } else if (DownloadRecoveryPolicy.canRetry(job.retryCount)) {
                         job.retryCount++;
                         long delay = DownloadRecoveryPolicy.retryDelayMs(job.retryCount);
                         job.nextRetryAt = System.currentTimeMillis() + delay;
                         job.state = "retry_wait";
-                        boolean arabic = LibraryStore.prefs(this).getBoolean("ar", false);
-                        long seconds = Math.max(1, delay / 1000);
-                        job.detail = arabic
-                                ? "انقطع الاتصال مؤقتاً. إعادة المحاولة تلقائياً " + job.retryCount
-                                        + "/" + DownloadRecoveryPolicy.MAX_AUTO_RETRIES + " خلال " + seconds + " ثانية."
-                                : "Temporary connection issue. Automatic retry " + job.retryCount
-                                        + "/" + DownloadRecoveryPolicy.MAX_AUTO_RETRIES + " in " + seconds + "s.";
+                        job.detail = automaticRetryMessage(job.retryCount, delay);
                     } else {
                         job.state = "failed";
                         job.detail = AccessIssue.message(AccessIssue.classify(raw),

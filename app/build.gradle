@@ -7,8 +7,8 @@ android {
         minSdk 29
         targetSdk 36
         testInstrumentationRunner 'com.videograb.android.MediaSmokeRunner'
-        versionCode 22
-        versionName '3.3.0'
+        versionCode 23
+        versionName '3.3.1'
         ndk { if(project.hasProperty('vgAbi')) { abiFilters project.property('vgAbi').toString() } else { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' } }
     }
     if(project.hasProperty('vgSideload')) { sourceSets { main { manifest.srcFile 'src/sideload/AndroidManifest.xml' } } }
@@ -24,6 +24,7 @@ if(file('google-services.json').exists()) { apply plugin: 'com.google.gms.google
 dependencies {
     implementation 'androidx.core:core:1.15.0'
     implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.appcompat:appcompat:1.8.0'
     implementation platform('com.google.firebase:firebase-bom:35.2.0')
     implementation 'com.google.firebase:firebase-analytics'
     implementation 'com.google.firebase:firebase-crashlytics'
