@@ -380,11 +380,11 @@ public class DownloadService extends Service {
     private String waitingForWifiMessage() {
         return arabicUi()
                 ? "في انتظار الاتصال عبر Wi-Fi حسب إعداداتك."
-                : waitingForWifiMessage();
+                : "Waiting for Wi-Fi allowed by your settings.";
     }
 
     private String connectionRestoredMessage() {
-        return arabicUi() ? "عاد الاتصال. جارٍ استكمال التحميل…" : connectionRestoredMessage();
+        return arabicUi() ? "عاد الاتصال. جارٍ استكمال التحميل…" : "Connection restored. Resuming download…";
     }
 
     private String automaticRetryMessage(int retryNumber, long delayMs) {
