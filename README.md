@@ -4,8 +4,8 @@ VideoGrab is a native Android media downloader and local media toolkit. It accep
 
 ## Current version
 
-- Version: **3.3.0**
-- Version code: **22**
+- Version: **3.3.2**
+- Version code: **24**
 - Application ID: `com.videograb.android`
 - Minimum Android: 10 (API 29)
 - Target Android: API 36
@@ -26,13 +26,16 @@ VideoGrab is a native Android media downloader and local media toolkit. It accep
 - Index of downloaded and edited media saved through Android MediaStore.
 - Video and image thumbnails, search, filters by media type/source and sorting by date, size or name.
 - Open, share, remove from the index or delete the saved file.
-- Library thumbnails are loaded asynchronously and cached in memory.
+- Library thumbnails use a byte-bounded memory cache, one low-priority worker and incremental loading; the cache is released when Android reports memory pressure.
+- The library adds items in small pages instead of creating every media tile at once.
 
 ### Background download manager
 - Persistent queue, concurrent downloads, per-download pause/cancel/retry and supported partial-file resume.
 - Wi-Fi-only mode, battery-saver mode, speed limits and foreground notification controls.
 - Notification action to pause the queue; in-app controls pause or resume all queued jobs.
 - A bounded partial wake lock is held only while active transfers need CPU time.
+- Download concurrency adapts to memory class, processor count, battery saver and thermal status; fast mode also reduces fragment concurrency on constrained devices.
+- Queue progress and notification updates are throttled to avoid unnecessary background writes and wakeups.
 - Android and device manufacturers can still restrict background work. Android 15+ applies time limits to data-sync foreground services; interrupted jobs are kept resumable where possible and may need the user to reopen the app and resume them.
 
 ### Timeline studio and media tools
@@ -40,6 +43,7 @@ VideoGrab is a native Android media downloader and local media toolkit. It accep
 - Crop presets, rotation, brightness, contrast, saturation and volume control.
 - Export presets for smaller files, balanced quality or higher quality.
 - Separate tools for compression, MP4/MKV conversion, MP3 extraction, merge, rotate, speed changes and GIF creation.
+- FFmpeg encoder threads are capped according to device resources, and concurrent FFmpeg processes/readers are bounded.
 - Exports are saved as new files; source media is preserved.
 
 ## Project structure
@@ -78,11 +82,11 @@ Never commit keystores, private keys, passwords or Firebase service credentials 
 
 Review the upstream licenses and distribution obligations before distributing binaries. Download only media you own or are authorized to save, and follow the source platform's terms and applicable law.
 
-## 3.3.0
+## 3.3.2
 
-- Expanded the media library with thumbnails, media filters, source filters and sorting.
-- Connected downloaded videos directly to the timeline studio from the library.
-- Added smaller/balanced/high-quality timeline export presets and bounded FFmpeg thread usage.
-- Hardened foreground downloads with sticky service recovery, queue restoration, notification pause/resume actions, and a bounded partial wake lock.
-- Removed unused duplicate save helpers and stale analysis state from the main activity.
-- Added Android lint to the CI verification path.
+- Added device-aware limits for parallel downloads, yt-dlp fragments and FFmpeg encoder threads.
+- Added a byte-bounded thumbnail cache, a single low-priority thumbnail worker and Android memory-pressure cleanup.
+- Changed the media library to incremental loading so large libraries do not create hundreds of thumbnail views at once.
+- Bounded concurrent FFmpeg processes and their output-reader threads.
+- Reduced unnecessary queue persistence and notification refreshes while downloads are active.
+- Added resource-policy unit tests and pull-request build, lint, emulator and media-smoke validation.
