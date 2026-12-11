@@ -1,63 +1,88 @@
-# VideoGrab Android • 1.0.1
-Native Android app with a single smart HTTPS link input, Arabic/English dark interface, platform detection, yt-dlp analysis, selected video resolution or MP3, download progress, cancel, sharing and MediaStore Downloads history. Android 10+. Use only for content you own or are authorized to download under applicable platform rules. No login, private-content bypass or DRM bypass. Source detection does not guarantee extraction. Some platforms restrict downloading; support depends on the bundled engine and network. One foreground UI task at a time; no background-service guarantee. Quality options are upper bounds, not guaranteed resolutions. No ads or payments. Debug APK is for testing; release bundle requires a persistent private signing key before distribution. This prototype has not been device-tested. 
-## Build
-GitHub Actions runs unit tests, creates a debug APK and unsigned release AAB. Requires JDK 17, Gradle 8.13, Android SDK 36.
-## Dependencies
-yt-dlp via youtubedl-android and FFmpeg (0.18.1). https://github.com/yausername/youtubedl-android (GPL-3.0); https://github.com/yt-dlp/yt-dlp. Review upstream license/source-distribution obligations before distributing binary builds. No claim of affiliation with named platforms.
+# VideoGrab for Android
 
-Version 1.0.1 adds visible analysis status beside the input, request cancellation, timeout handling and readable engine errors. GitHub prereleases expose separate debug APK and unsigned AAB files. The bundled engine is unchanged; actual platform compatibility still requires device tests.
+VideoGrab is a native Android media downloader and local media toolkit. It accepts a video URL, identifies the source, analyzes available media formats, and downloads content when the source permits it and the user is authorized to save it.
 
-## 1.1.0
-Animated branded intro, improved dark UI, Arabic/English labels and RTL, language and fast mode settings, engine warm-up, FFmpeg initialized only for downloads, up to 4 concurrent fragments in fast mode (supported fragmented streams only), and visible transfer speed. Actual speed and extractor compatibility depend on source and connection. No device benchmark yet.
+## Current version
 
-## 1.2.0
-Automatic analysis after link entry settles, single-line stage milestones (not measured network percentage), title/uploader/duration/thumbnail when available, actual reported YouTube resolution options and source-best selection for other platforms without intentional quality reduction. Preview opens original source for playback; image retrieval may fail independently. Download remains permission-gated. Device tests pending.
+- Version: **3.3.0**
+- Version code: **22**
+- Application ID: `com.videograb.android`
+- Minimum Android: 10 (API 29)
+- Target Android: API 36
+- Languages: Arabic and English
 
-## 1.3.0
-Quality buttons, nonblocking thumbnail retrieval, searchable media library with size/source/quality details for newly downloaded files, confirmed delete or remove from history, local exact-link and selected-quality duplicate detection, cancellation during MediaStore copying, and final 100% only after saving. Existing history remains compatible. Different aliases of the same source URL are not deduplicated. Device tests pending.
+## Features
 
-## 2.0.0
-Foreground data-sync service, up to two jobs, persistent queue, pause/resume/retry for resumable sources, Wi-Fi-only setting, notifications, home/queue/tools/files/settings navigation, local trim (keyframe-aligned), mute, M4A extraction and JPG frame export on compatible Android codecs. No full device test yet; Android background time limits apply. Jobs interrupted by OS termination require manual resume. Source restrictions and network limitations still apply. Monetization, full re-encoding and production signing are separate follow-up work.
+### Link analysis and downloads
+- One URL field with explicit **Analyze** action.
+- Source detection for YouTube, Facebook, Instagram, TikTok and other yt-dlp-supported sources.
+- Video title, channel/uploader, duration and thumbnail when the source provides them.
+- Available quality selection where the extractor exposes formats; other platforms use the best available source quality.
+- Audio-only MP3 option where supported.
+- Batch links, subtitles where provided by the source, duplicate checks and download progress.
+- Platform support is source- and network-dependent. It does not bypass logins, privacy, age restrictions, DRM or other access controls.
 
-## 2.0.1
-Adds opt-in demo AdMob banner (Google sample IDs only), Google Play Billing product queries/purchase flow for `remove_ads` and `premium_monthly`, restore and acknowledgement. Real billing needs products configured and a Play test track; entitlement verification is client-only prototype and needs server verification before production. Adds appearance modes, clipboard suggestion with user confirmation, native player, canonical extractor-ID deduplication, and experimental FFmpeg local compression/conversion/merge (compatible inputs for stream-copy merge). FFmpeg executable and codec support depend on packaged binaries/device. No live ads or Firebase collection enabled. Production signing config accepts external environment variables; never commit keystores or passwords. Firebase still requires a project configuration, consent and integration; no telemetry is claimed. Fixed signing and actual service/device tests pending.
+### Media library
+- Index of downloaded and edited media saved through Android MediaStore.
+- Video and image thumbnails, search, filters by media type/source and sorting by date, size or name.
+- Open, share, remove from the index or delete the saved file.
+- Library thumbnails are loaded asynchronously and cached in memory.
 
-## 2.0.2
-Estimated size shown when extractor supplies usable data (approximate only), conservative storage guard, battery saver limits parallel jobs and fragments, configurable subfolder under Android Downloads, manual release update link. Firebase analytics and Crashlytics included; optional `VG_FIREBASE_JSON_B64` config, collection disabled by default with user opt-in. Production signing optional via GitHub Secrets `VG_KEYSTORE_B64`, `VG_STORE_PASSWORD`, `VG_KEY_ALIAS`, `VG_KEY_PASSWORD`; without them outputs are debug APK and unsigned AAB. Never post credentials publicly. No real Firebase project, signing key or ad account configured. No live platform/device speed tests. Play policy review required before publishing.
+### Background download manager
+- Persistent queue, concurrent downloads, per-download pause/cancel/retry and supported partial-file resume.
+- Wi-Fi-only mode, battery-saver mode, speed limits and foreground notification controls.
+- Notification actions to pause or resume the queue.
+- A bounded partial wake lock is held only while active transfers need CPU time.
+- Android and device manufacturers can still restrict background work. Android 15+ applies time limits to data-sync foreground services; interrupted jobs are kept resumable where possible and may need the user to reopen the app and resume them.
 
-## 2.0.3 stability
-Activity destruction invalidates analysis callbacks, cancels pending work and avoids posting to dead views; process cancellation runs outside the UI thread and queue lock; foreground service startup errors pause the queued job instead of crashing. CI verifies APK signature and package, installs the selected output on an Android 14 emulator and checks cold launch, tabs, language switching and relaunch against crash logs before publishing. This is a smoke test, not exhaustive physical device or real network media verification. Release uploads are retryable; build artifacts remain available if release publication fails.
+### Timeline studio and media tools
+- Timeline trim with preview of the selected segment.
+- Crop presets, rotation, brightness, contrast, saturation and volume control.
+- Export presets for smaller files, balanced quality or higher quality.
+- Separate tools for compression, MP4/MKV conversion, MP3 extraction, merge, rotate, speed changes and GIF creation.
+- Exports are saved as new files; source media is preserved.
 
-## 2.0.4
-Official stable yt-dlp update attempted before the first real analysis/download per process, with a 24-hour successful-check cooldown, serialized initialization, fallback to installed engine on update failure. The GitHub-distributed test build uses this updater; review Play dynamic-code policies before distributing it there. Audio downloads explicitly select bestaudio/best, and error summaries prioritize the actual ERROR line rather than preceding age warnings. New unit tests verify error extraction and URL redaction. Real YouTube and other network downloads remain subject to source availability and permission; device playback/download tests are still needed.
+## Project structure
 
-## 2.0.5
-Manual-only link analysis, including paste and share. Correct FFmpeg shared library lookup under noBackupFilesDir/youtubedl-android/packages/ffmpeg/usr/lib, NDK C++ runtime packaged per ABI and installed into upstream FFmpeg search path (upstream issue #369), actual subprocess error reporting and bounded runtime, lifecycle guard for tool dialogs. CI adds a synthetic media instrumentation test for FFmpeg startup, compression, MP4/MKV/MP3 and same-codec merge, and manual analysis gate. For local builds run the C++ runtime packaging step in CI before Gradle. Physical ARM device and 16 KB page-size compatibility still need separate validation.
+- `MainActivity.java`: application navigation, link analysis, media library UI and queue controls.
+- `Engine.java` and `ImpersonationInstaller.java`: yt-dlp runtime initialization and optional browser request compatibility.
+- `DownloadService.java`: persistent foreground download queue and notification controls.
+- `LibraryStore.java`: MediaStore persistence and library index.
+- `TimelineStudio.java` and `StudioPlan.java`: timeline editor UI and export settings.
+- `ExtraMedia.java` and `LocalTools.java`: local media processing.
+- `ci/`: reproducible engine packaging, build verification and update metadata tooling.
 
-## 2.0.6
-Manual-only analysis retained. Merge now normalizes every input to a common H.264/AAC MP4 profile (720p landscape or portrait canvas from first clip, 30 fps, stereo 48 kHz, padding for differing aspect ratios, silence for clips without audio), then concatenates normalized clips. This intentionally favors reliable output over stream-copy speed. Original files remain untouched; sufficient temporary storage and supported source decoders are required. UI displays per-clip progress. Added mixed WebM/MP4, portrait/landscape, different FPS and silent clip test with complete output decode, duration, dimensions and audio checks. Physical ARM device tests remain necessary.
+## Build and verification
 
-## 2.0.7
-Bundle upstream stable yt-dlp 2026.12.06 using its immutable release SHA-256; verify at build time and in-app, atomically replace old cached binary, and execute --version on Android before first real extraction. Replaces runtime executable updating with versioned APK updates. More readable analysis errors include engine version; tap the message to read details. Longer socket timeout and ordinary transient retries. No external proxy, login automation, or restricted content workaround. Live TikTok extraction is not guaranteed or verified by this offline engine smoke test; the exact source error in the screenshot is truncated. Manual analysis and merge tests retained. Local builds require fetching the pinned asset as in CI.
+GitHub Actions builds the APK/AAB, runs unit tests and Android lint, and performs an Android emulator media smoke test. Build outputs are attached to the `VideoGrab-delivery` workflow artifact.
 
-## 2.0.8
-GitHub builds include universal APK plus smaller standalone ARM64, ARMv7 and x86_64 APKs. The sideload-only manifest enables UpdateCenter; the Play AAB omits self-install permission/provider. The update center checks release metadata, selects a matching ABI and signing certificate, verifies SHA-256, package, version and certificate, and requests Android user confirmation. VGD1 delta uses gzip-compressed bounded copy/literal commands and exact installed APK SHA; Python reconstructs and verifies each published patch. Deltas only published for matching previous manifest-bearing signed releases with useful size savings. First release may have no delta. Existing optional signing secrets remain required for reliable upgrades across runners; no stable signing key was created or exposed. Never uninstall to solve a signing mismatch without backup. Full APK is offered explicitly on patch failure. Device end-to-end updater testing remains pending. Google Play builds should update via Google Play only.
+For local builds use JDK 17, Gradle 8.13 and Android SDK 36:
 
-## 2.0.9 — permanent release signing
-The prior public APKs were ephemeral debug-signed. A new permanent key is generated once on the owner PC via `ci/setup-signing.ps1` (Windows PowerShell, JDK 17+, GitHub CLI authenticated as moyassin1000). The script preserves a local PKCS12 keystore, asks for a secure backup, uploads secrets via stdin, pins the public SHA-256 certificate in `VG_CERT_SHA256`, and dispatches a build. It refuses to replace an existing different key. CI verifies the keystore fingerprint, every published APK and signed AAB, and blocks publication when secrets are absent or the previous permanent signer differs. Unconfigured builds produce debug test artifacts only. Private key/password never belong in the public repository. The first permanently signed release normally cannot upgrade previously debug-signed installations: back up app data first; Android requires migration or a fresh install. Play App Signing may use its own signing certificate; the AAB is signed with the upload key. Future GitHub APK upgrades and deltas require the identical permanent certificate. Do not lose or rotate the key casually.
+```bash
+gradle --no-daemon lintDebug testDebugUnitTest assembleDebug
+```
 
-## 3.0.0 phase 1
-Manual batch queue supports up to 20 unique HTTPS links, explicit authorization, best video or MP3; no automatic analysis on typing/pasting. Download limit 1–3 concurrent jobs and optional per-job speed cap for new jobs; battery saver still limits concurrency to one. Studio adds clockwise rotate, 2x/0.5x speed with audio tempo adjustment, first 10 seconds GIF. Local video player adds playback speed and resume position. Health report displays app version, device ABI, free space, signing certificate and local yt-dlp/FFmpeg checks; copy only on request. Existing permanent signing gate, AAB separation and delta update code retained. Unit and media smoke tests extended. Later phases: batch preview/metadata, scheduling, subtitle support, full timeline, vault, AI, monetization expansion and richer player. No live platform extraction or physical device validation claimed.
+The emulator smoke test additionally requires the Android emulator and packaged native runtime assets as configured in `.github/workflows/build.yml`.
 
-## 3.1.0 phase 2
-Single and batch download scheduling (now, 15/30 minutes, 1/2/6/12 hours), persistent queue state, inexact alarm reminders restored after reboot/app update. Due jobs start when the app is open; background notification invites opening the app, not a forbidden automatic foreground-service launch. Android may defer alarms or suppress notifications. Optional publisher-provided Arabic/English captions downloaded as separate VTT/SRT after video is saved; caption errors do not invalidate saved video; availability depends on source. No automatic transcription. Merge order dialog with up/down controls before processing. Unit tests for schedule and language rules. Permanent signing gate remains; real device reminders, live caption extraction and full editing timeline still pending.
+## Signing and updates
 
-## 3.2.0
-Timeline original clip preview with start/end sliders, crop presets, rotation, brightness/contrast/saturation and volume. Effects apply during export; no live effects preview. Saves a new MP4 and preserves source. Smoke tests cover export with audio and silent source. Scheduler compile correction from 3.1.1 retained. Permanent signing required before public release.
+The permanent production signing key is intentionally deferred during active development. Debug-signed APKs from different CI runners may have different certificates and cannot necessarily update one another in place. Delta preview files are not APK installers: the app must reconstruct the target APK and Android still enforces the signing-certificate match. Keep the full APK for clean installs and backups until the permanent signing key and in-app delta update path are validated end to end.
 
-## 3.2.1 — access errors
-Classify source-reported age verification, authentication, private/unavailable media, network and rate limit errors; bilingual status, explicit retry, official source link, local authorized-video import/edit, and copyable sanitized diagnostics. No session credentials are collected, no restriction bypass, and opening the source does not authenticate yt-dlp. Tests include the reported Facebook error. Restricted links remain unavailable to the downloader; actual public platform extraction remains device/source-dependent. Permanent signing publication gate retained.
+Never commit keystores, private keys, passwords or Firebase service credentials to this repository.
 
+## Dependencies and compliance
 
-## 3.2.2 — Facebook public-video extraction
-For arm64-v8a devices, CI builds a SHA-256-pinned Android CPython 3.12 browser-impersonation bundle (curl_cffi 0.16.3, cffi 2.0.0, libcurl-impersonate 2.2.2, certifi) from pinned upstream sources and verifies its ELF alignment/checksums. The app installs it into youtubedl-android Python site-packages and checks yt-dlp's available Chrome impersonation targets before enabling `--impersonate chrome` for Facebook analysis, downloads and subtitle retrieval. Other platforms and non-arm64 devices retain the standard request path. Component license notices are included in the APK. Browser impersonation addresses TLS/browser-fingerprint mismatches; it does not bypass age, privacy, login, region or other source restrictions. Real Facebook-link verification on the owner's phone is still required.
+- yt-dlp via youtubedl-android 0.18.1.
+- FFmpeg via youtubedl-android 0.18.1.
+- AndroidX Core, Firebase (optional configuration), Google Mobile Ads sample integration and Google Play Billing.
+
+Review the upstream licenses and distribution obligations before distributing binaries. Download only media you own or are authorized to save, and follow the source platform's terms and applicable law.
+
+## 3.3.0
+
+- Expanded the media library with thumbnails, media filters, source filters and sorting.
+- Connected downloaded videos directly to the timeline studio from the library.
+- Added smaller/balanced/high-quality timeline export presets and bounded FFmpeg thread usage.
+- Hardened foreground downloads with sticky service recovery, queue restoration, notification pause/resume actions, and a bounded partial wake lock.
+- Removed unused duplicate save helpers and stale analysis state from the main activity.
+- Added Android lint to the CI verification path.
