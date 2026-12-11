@@ -19,6 +19,7 @@ public class ResourcePolicyTest {
         assertEquals(2, ResourcePolicy.maxConcurrentDownloads(192, 8, 3, false, false, false));
         assertEquals(2, ResourcePolicy.concurrentFragments(192, 8, true));
         assertEquals(2, ResourcePolicy.ffmpegThreads(192, 8));
+        assertEquals(1, ResourcePolicy.ffmpegThreads(192, 8, true));
     }
 
     @Test
