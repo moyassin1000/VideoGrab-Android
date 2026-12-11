@@ -18,11 +18,6 @@ final class ResourcePolicy {
         return Math.max(1024, Math.min(6144, memory * 1024 / 24));
     }
 
-    static int libraryPageSize(int memoryClassMb) {
-        if (memoryClassMb <= 96) return 18;
-        return memoryClassMb <= 128 ? 24 : 36;
-    }
-
     static int previewMaxDimension(int memoryClassMb) {
         return memoryClassMb <= 128 ? 480 : 720;
     }
