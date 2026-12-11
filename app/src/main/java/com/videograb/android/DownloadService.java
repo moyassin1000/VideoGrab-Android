@@ -486,7 +486,7 @@ public class DownloadService extends Service {
                             || "running".equals(job.state) || "stopping".equals(job.state)) {
                         pending = true;
                     }
-                    if ("running".equals(job.state)) needsCpu = true;
+                    if ("running".equals(job.state) || "stopping".equals(job.state)) needsCpu = true;
                     if ("queued".equals(job.state) && networkAllowed) needsCpu = true;
                 }
                 persist(DownloadService.this);

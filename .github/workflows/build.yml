@@ -10,6 +10,9 @@ on:
 permissions:
   contents: write
   actions: read
+concurrency:
+  group: videograb-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -73,6 +76,12 @@ jobs:
           mkdir -p app/src/main/assets/engine
           curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 --max-time 120 "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp" -o app/src/main/assets/engine/yt-dlp
           echo "72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d  app/src/main/assets/engine/yt-dlp" | sha256sum -c -
+      - uses: actions/cache@v4
+        with:
+          path: ~/sieve-impersonate-build
+          key: videograb-impersonation-v1-${{ runner.os }}-ndk29-py312-${{ hashFiles('ci/build-impersonate.sh') }}
+          restore-keys: |
+            videograb-impersonation-v1-${{ runner.os }}-ndk29-py312-
       - name: Build Android browser impersonation support (arm64)
         shell: bash
         run: |

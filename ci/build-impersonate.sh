@@ -54,7 +54,10 @@ PYHOST=$("$PYBUILD" -c 'import sys; print("%d.%d" % sys.version_info[:2])')
 mkdir -p "$DL" "$B" "$ASSETS" "$(dirname "$LICENSES")"
 
 fetch() { # url file sha256
-  [ -s "$DL/$2" ] || curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 240 -o "$DL/$2" "$1"
+  if [ ! -s "$DL/$2" ]; then
+    echo "Fetching pinned source: $1"
+    curl --user-agent "VideoGrab-Android-CI" -fsSL --retry 6 --retry-all-errors --retry-delay 10 --retry-max-time 300 --connect-timeout 20 --max-time 600 -o "$DL/$2" "$1"
+  fi
   echo "$3  $DL/$2" | sha256sum -c --quiet - || fatal "checksum mismatch: $2"
 }
 fetch "https://www.python.org/ftp/python/$PYV/Python-$PYV.tgz" "Python-$PYV.tgz" \
