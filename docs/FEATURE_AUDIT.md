@@ -46,11 +46,11 @@ Relevant files: `TimelineStudio.java`, `StudioPlan.java`, `ExtraMedia.java`, `Lo
 - `ci/smoke.sh`: emulator startup/navigation, language toggle, analysis-button gate and main tab checks.
 - `lintDebug` and `testDebugUnitTest` run in GitHub Actions.
 
-The latest successful validation for the recovery and media-grid implementation was Build 22 / app version 3.3.0. The next package increments to Build 23 / app version 3.3.1. Its logs report successful lint/test Gradle tasks, successful emulator startup/navigation and manual-analysis gate, and `MEDIA_SMOKE_PASS`.
+The latest previously validated package is Build 23 / app version 3.3.1. The device-resource and recycled-library changes are being prepared as Build 24 / app version 3.3.2 on the `perf/lightweight-device-budget` branch. Build 24 must pass lint, unit tests, emulator startup/navigation and `MEDIA_SMOKE_PASS` before it is considered validated; physical-device memory, heat and long-download behavior still require testing.
 
 ## Cleanup decision
 
-The media library, background queue and video tools were already connected to the app. The library now presents saved media as a responsive thumbnail grid. Background downloads distinguish internet loss, Wi-Fi-only waiting and transient server/transport errors; they preserve partial files and retry temporary failures with bounded exponential backoff. No rename feature was added because the user wants renaming to remain available through the phone's file manager.
+The media library, background queue and video tools were already connected to the app. The library presents saved media in a recycled Android GridView. It can display all indexed records without a fixed 60-item cap while reusing visible cells and loading thumbnails asynchronously. Background downloads distinguish internet loss, Wi-Fi-only waiting and transient server/transport errors; they preserve partial files and retry temporary failures with bounded exponential backoff. No rename feature was added because the user wants renaming to remain available through the phone's file manager.
 
 No platform-specific extraction options or downloader engine logic were changed. The confirmed working YouTube, Facebook, Instagram and TikTok flows remain on the same yt-dlp engine and request configuration.
 
@@ -58,6 +58,16 @@ No platform-specific extraction options or downloader engine logic were changed.
 
 1. Evaluate a JobScheduler User-Initiated Data Transfer implementation for Android 14+ while preserving the existing queue and yt-dlp execution semantics.
 2. Add device-level tests for real queue pause/resume and MediaStore library deletion; current smoke coverage is not a substitute for testing long downloads on a physical phone.
-3. The grid currently shows the first 60 filtered records; pagination or incremental loading remains a possible future enhancement.
-4. Replace native switches with AppCompat SwitchCompat controls and keep lint output clean on the next CI run. Build 22 reported three switch-style warnings; no unused-class finding was reported in the captured lint output.
+3. Run Build 24 CI and review the generated APK/AAB artifacts before installing on the physical phone.
+4. Measure memory, CPU, thermal status and battery during library browsing, concurrent downloads, FFmpeg export and a long-running download; tune only from measured device behavior.
 5. Keep release signing deferred until the user is ready to restore the permanent signing key. A delta patch is not directly installable; Android still requires the reconstructed APK to match the installed app's signing certificate.
+
+## Performance guardrails added for Build 24
+
+- ResourcePolicy centralizes conservative limits using Android memory class, processor count, battery saver, power saver and thermal status.
+- The media library uses a recycled GridView, a weighted thumbnail cache capped at 6 MiB, a single low-priority thumbnail worker and memory-pressure cache eviction.
+- Preview images are decoded to a device-dependent maximum dimension and the compressed preview payload is capped at 2 MiB.
+- Download concurrency is capped at one job on low-memory/two-core devices, two on mid-range devices and at most the user's selected limit (up to three) on higher-capacity devices. Battery saver, power saver or moderate thermal pressure caps new work at one job.
+- yt-dlp fragment concurrency and FFmpeg encoder threads are reduced on constrained devices. FFmpeg process readers and active processes are bounded.
+- Queue checkpoints are written immediately on state transitions and otherwise at most every ten seconds; notification refreshes are throttled to five seconds unless state changes.
+- These are code-level safeguards, not a claim that every phone has passed physical-device performance testing.
