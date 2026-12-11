@@ -74,7 +74,7 @@ grep -q 'Download manager' smoke-results/ui.xml
 tap_text '✂ Tools'
 grep -q 'Media tools' smoke-results/ui.xml
 tap_text '▣ Files'
-grep -q 'Your downloads' smoke-results/ui.xml
+grep -q 'Media library' smoke-results/ui.xml
 tap_text '⌂ Home'
 tap_text 'عربي'
 grep -q '⌂ الرئيسية' smoke-results/ui.xml
