@@ -14,6 +14,7 @@ The app must remain responsive on low- and mid-range Android phones. Performance
 - Limit yt-dlp fragment concurrency to 1/2/4 based on device capacity; cap FFmpeg encoding threads to 1 or 2.
 - Bound simultaneous FFmpeg processes and output readers.
 - Persist queue progress at most every 10 seconds unless a job state changes; refresh the foreground notification at most every 5 seconds unless state changes.
+- Avoid reparsing the saved-media index during every queue poll; cache the library count and byte total, and reload the index only when media changes. Poll the UI queue every 2.5 seconds while work is active and every 10 seconds while idle.
 
 ## Release validation
 
