@@ -224,8 +224,18 @@ final class LocalTools {
                 int size = extractor.readSampleData(buffer, 0);
                 if (size < 0) break;
                 if (baseTime < 0) baseTime = time;
-                info.set(0, size, Math.max(0, time - baseTime),
-                        extractor.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC);
+                int sampleFlags = extractor.getSampleFlags();
+                if ((sampleFlags & MediaExtractor.SAMPLE_FLAG_ENCRYPTED) != 0) {
+                    throw new IOException("Encrypted media cannot be edited by the local muxer");
+                }
+                int codecFlags = 0;
+                if ((sampleFlags & MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                    codecFlags |= MediaCodec.BUFFER_FLAG_KEY_FRAME;
+                }
+                if ((sampleFlags & MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME) != 0) {
+                    codecFlags |= MediaCodec.BUFFER_FLAG_PARTIAL_FRAME;
+                }
+                info.set(0, size, Math.max(0, time - baseTime), codecFlags);
                 Integer outputTrack = outputTracks.get(track);
                 if (outputTrack != null) {
                     muxer.writeSampleData(outputTrack, buffer, info);
