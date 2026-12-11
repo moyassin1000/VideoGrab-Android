@@ -31,7 +31,7 @@ VideoGrab is a native Android media downloader and local media toolkit. It accep
 ### Background download manager
 - Persistent queue, concurrent downloads, per-download pause/cancel/retry and supported partial-file resume.
 - Wi-Fi-only mode, battery-saver mode, speed limits and foreground notification controls.
-- Notification actions to pause or resume the queue.
+- Notification action to pause the queue; in-app controls pause or resume all queued jobs.
 - A bounded partial wake lock is held only while active transfers need CPU time.
 - Android and device manufacturers can still restrict background work. Android 15+ applies time limits to data-sync foreground services; interrupted jobs are kept resumable where possible and may need the user to reopen the app and resume them.
 

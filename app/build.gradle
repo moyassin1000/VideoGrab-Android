@@ -17,13 +17,13 @@ android {
         signingConfigs { production { storeFile file(signingPath); storePassword System.getenv('VG_STORE_PASSWORD'); keyAlias System.getenv('VG_KEY_ALIAS'); keyPassword System.getenv('VG_KEY_PASSWORD') } }
         buildTypes { release { signingConfig signingConfigs.production } }
     }
-    packaging { jniLibs { pickFirsts += ['**/libc++_shared.so'] } }
+    packaging { jniLibs { pickFirsts += ['**/libc++_shared.so']; useLegacyPackaging true } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    packaging { jniLibs { useLegacyPackaging true } }
 }
 if(file('google-services.json').exists()) { apply plugin: 'com.google.gms.google-services'; apply plugin: 'com.google.firebase.crashlytics' }
 dependencies {
     implementation 'androidx.core:core:1.15.0'
+    implementation 'androidx.activity:activity:1.10.1'
     implementation platform('com.google.firebase:firebase-bom:35.2.0')
     implementation 'com.google.firebase:firebase-analytics'
     implementation 'com.google.firebase:firebase-crashlytics'

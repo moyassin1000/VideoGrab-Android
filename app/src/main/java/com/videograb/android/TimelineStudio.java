@@ -299,8 +299,8 @@ final class TimelineStudio {
                         .put("time", System.currentTimeMillis()));
 
                 activity.runOnUiThread(() -> {
+                    if (progress.isShowing()) progress.dismiss();
                     if (!alive(activity)) return;
-                    progress.dismiss();
                     refresh.run();
                     android.widget.Toast.makeText(
                             activity,
@@ -309,8 +309,8 @@ final class TimelineStudio {
                 });
             } catch (Throwable error) {
                 activity.runOnUiThread(() -> {
+                    if (progress.isShowing()) progress.dismiss();
                     if (!alive(activity)) return;
-                    progress.dismiss();
                     new AlertDialog.Builder(activity)
                             .setTitle(text(arabic, "Export failed", "تعذر التصدير"))
                             .setMessage(ErrorDetails.summarize(error, 800))

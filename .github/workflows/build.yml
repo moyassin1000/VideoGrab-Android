@@ -110,6 +110,24 @@ jobs:
             echo "::warning::No permanent signing configured. Debug test artifacts only; public release disabled."
           fi
           if [ -n "$FIREBASE_B64" ]; then printf '%s' "$FIREBASE_B64" | base64 -d > app/google-services.json; fi
+      - name: Print Android lint report
+        if: always()
+        shell: bash
+        run: |
+          for report in app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt app/build/reports/lint-results-debug.html; do
+            if [ -f "$report" ]; then
+              echo "===== $report ====="
+              if [[ "$report" == *.txt ]]; then cat "$report"; fi
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-lint-report
+          path: |
+            app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
       - name: Build APK and AAB
         env:
           VG_STORE_PASSWORD: ${{ secrets.VG_STORE_PASSWORD }}

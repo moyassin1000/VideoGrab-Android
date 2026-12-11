@@ -45,7 +45,6 @@ public class DownloadService extends Service {
     private static final String CHANNEL_ID = "downloads";
     private static final int NOTIFICATION_ID = 41;
     private static final String ACTION_PAUSE_ALL = "com.videograb.android.action.PAUSE_ALL";
-    private static final String ACTION_RESUME_ALL = "com.videograb.android.action.RESUME_ALL";
     private static final long WAKE_LOCK_TIMEOUT_MS = TimeUnit.HOURS.toMillis(5);
 
     private static boolean loaded;
@@ -398,8 +397,6 @@ public class DownloadService extends Service {
 
         if (intent != null && ACTION_PAUSE_ALL.equals(intent.getAction())) {
             pauseAll(this);
-        } else if (intent != null && ACTION_RESUME_ALL.equals(intent.getAction())) {
-            resumeAll(this);
         }
         main.removeCallbacks(tick);
         main.post(tick);
@@ -409,7 +406,6 @@ public class DownloadService extends Service {
     private Notification notification() {
         int running = 0;
         int pending = 0;
-        int paused = 0;
         int progress = 0;
         String currentTitle = "";
         synchronized (LOCK) {
@@ -421,7 +417,6 @@ public class DownloadService extends Service {
                 }
                 if ("queued".equals(job.state) || "waiting".equals(job.state)
                         || "stopping".equals(job.state)) pending++;
-                if ("paused".equals(job.state)) paused++;
             }
         }
 
@@ -444,10 +439,6 @@ public class DownloadService extends Service {
             builder.addAction(android.R.drawable.ic_media_pause,
                     arabic ? "إيقاف الكل" : "Pause all",
                     serviceAction(ACTION_PAUSE_ALL, 51));
-        } else if (paused > 0) {
-            builder.addAction(android.R.drawable.ic_media_play,
-                    arabic ? "استكمال الكل" : "Resume all",
-                    serviceAction(ACTION_RESUME_ALL, 52));
         }
         return builder.build();
     }
