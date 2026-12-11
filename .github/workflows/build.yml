@@ -149,12 +149,12 @@ jobs:
             app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
             app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - name: Upload intermediate Android build outputs
+        uses: actions/upload-artifact@v4
         with:
           name: VideoGrab-build-24
           path: |
             app/build/outputs/apk/**/*.apk
-            app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
       - name: Verify APK signature and package
         shell: bash
@@ -224,8 +224,13 @@ jobs:
             exit 0
           fi
           mkdir -p previous
-          if ! gh run download "$PREVIOUS_RUN" --name VideoGrab-delivery --dir previous; then
-            gh run download "$PREVIOUS_RUN" --name VideoGrab-build-23 --dir previous
+          if ! gh run download "$PREVIOUS_RUN" --pattern '*-APK-Universal' --dir previous; then
+            if ! gh run download "$PREVIOUS_RUN" --name VideoGrab-delivery --dir previous; then
+              if ! gh run download "$PREVIOUS_RUN" --pattern 'VideoGrab-build-*' --dir previous; then
+                echo "::warning::No compatible previous APK artifact found."
+                exit 0
+              fi
+            fi
           fi
           BASE="$(find previous -type f -name 'VideoGrab-*.apk' ! -name '*-arm64-v8a.apk' ! -name '*-armeabi-v7a.apk' ! -name '*-x86_64.apk' | head -n 1)"
           if [ -z "$BASE" ]; then BASE="$(find previous -type f -path '*/apk/debug/app-debug.apk' | head -n 1)"; fi
@@ -268,10 +273,53 @@ jobs:
           done
           exit 1
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload phone APK (ARM64)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VideoGrab-3.3.2-APK-ARM64
+          path: dist/VideoGrab-3.3.2-arm64-v8a.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Upload universal APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VideoGrab-3.3.2-APK-Universal
+          path: dist/VideoGrab-3.3.2.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Upload older phone APK (ARMv7)
+        uses: actions/upload-artifact@v4
+        with:
+          name: VideoGrab-3.3.2-APK-ARMv7
+          path: dist/VideoGrab-3.3.2-armeabi-v7a.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Upload emulator APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VideoGrab-3.3.2-APK-x86_64
+          path: dist/VideoGrab-3.3.2-x86_64.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Upload separate Google Play AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: VideoGrab-3.3.2-AAB
+          path: dist/*.aab
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Upload optional delta preview
+        uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: VideoGrab-delivery
-          path: dist/*
+          name: VideoGrab-3.3.2-Delta-preview
+          path: |
+            dist/*-update-preview.gz
+            dist/*-update-preview.json
           if-no-files-found: ignore
           retention-days: 30
