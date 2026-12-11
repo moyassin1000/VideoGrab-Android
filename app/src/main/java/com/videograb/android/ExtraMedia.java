@@ -76,7 +76,7 @@ final class ExtraMedia {
                     String line;
                     while ((line = stream.readLine()) != null) {
                         synchronized (output) {
-                            output.append(line).append('\\n');
+                            output.append(line).append('\n');
                             if (output.length() > 12_000) {
                                 output.delete(0, output.length() - 12_000);
                             }
@@ -93,7 +93,7 @@ final class ExtraMedia {
             }
             reader.get(10, TimeUnit.SECONDS);
             if (process.exitValue() != 0) {
-                throw new IOException("FFmpeg exit " + process.exitValue() + "\\n" + output);
+                throw new IOException("FFmpeg exit " + process.exitValue() + "\n" + output);
             }
             return output.toString();
         } catch (InterruptedException error) {
@@ -149,6 +149,11 @@ final class ExtraMedia {
             default:
                 throw new IllegalArgumentException("Unknown media operation: " + mode);
         }
+        if (mode == 0 || mode == 1) {
+            arguments.add("-threads");
+            arguments.add(Integer.toString(ResourcePolicy.ffmpegThreads(
+                    ResourcePolicy.memoryClassMb(context), Runtime.getRuntime().availableProcessors())));
+        }
         arguments.add(output.getAbsolutePath());
         command(context, directory, arguments);
         requireOutput(output);
@@ -180,6 +185,9 @@ final class ExtraMedia {
                 throw new IllegalArgumentException("Unknown studio operation: " + mode);
             }
         }
+        arguments.add("-threads");
+        arguments.add(Integer.toString(ResourcePolicy.ffmpegThreads(
+                ResourcePolicy.memoryClassMb(context), Runtime.getRuntime().availableProcessors())));
         arguments.add(output.getAbsolutePath());
         command(context, directory, arguments);
         requireOutput(output);
