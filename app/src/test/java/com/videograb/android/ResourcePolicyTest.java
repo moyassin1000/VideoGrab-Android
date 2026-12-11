@@ -11,14 +11,14 @@ public class ResourcePolicyTest {
         assertEquals(480, ResourcePolicy.previewMaxDimension(128));
         assertEquals(1, ResourcePolicy.maxConcurrentDownloads(128, 8, 3, false, false, false));
         assertEquals(1, ResourcePolicy.concurrentFragments(128, 8, true));
-        assertEquals(1, ResourcePolicy.ffmpegThreads(128, 8));
+        assertEquals(1, ResourcePolicy.ffmpegThreads(128, 8, false));
     }
 
     @Test
     public void midRangeDevicesAreCappedAtTwoConcurrentJobsAndFragments() {
         assertEquals(2, ResourcePolicy.maxConcurrentDownloads(192, 8, 3, false, false, false));
         assertEquals(2, ResourcePolicy.concurrentFragments(192, 8, true));
-        assertEquals(2, ResourcePolicy.ffmpegThreads(192, 8));
+        assertEquals(2, ResourcePolicy.ffmpegThreads(192, 8, false));
         assertEquals(1, ResourcePolicy.ffmpegThreads(192, 8, true));
     }
 
@@ -27,6 +27,7 @@ public class ResourcePolicyTest {
         assertEquals(3, ResourcePolicy.maxConcurrentDownloads(256, 8, 3, false, false, false));
         assertEquals(2, ResourcePolicy.maxConcurrentDownloads(256, 8, 2, false, false, false));
         assertEquals(4, ResourcePolicy.concurrentFragments(256, 8, true));
+        assertEquals(2, ResourcePolicy.ffmpegThreads(256, 8, false));
     }
 
     @Test
