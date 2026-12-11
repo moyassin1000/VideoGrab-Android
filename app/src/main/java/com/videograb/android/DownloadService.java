@@ -357,9 +357,7 @@ public class DownloadService extends Service {
     }
 
     private boolean isThermalRestricted() {
-        PowerManager manager = getSystemService(PowerManager.class);
-        return manager != null
-                && manager.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_MODERATE;
+        return ResourcePolicy.thermalRestricted(this);
     }
 
     private boolean hasInternetConnection() {
