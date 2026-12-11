@@ -236,7 +236,7 @@ final class TimelineStudio {
                 "-preset", "veryfast",
                 "-crf", String.valueOf(plan.crf()),
                 "-threads", String.valueOf(ResourcePolicy.ffmpegThreads(
-                        ResourcePolicy.memoryClassMb(context), Runtime.getRuntime().availableProcessors())),
+                        ResourcePolicy.memoryClassMb(context), Runtime.getRuntime().availableProcessors(), ResourcePolicy.powerConstrained(context))),
                 "-c:a", "aac",
                 "-movflags", "+faststart"));
 
