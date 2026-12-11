@@ -152,7 +152,7 @@ final class ExtraMedia {
         if (mode == 0 || mode == 1) {
             arguments.add("-threads");
             arguments.add(Integer.toString(ResourcePolicy.ffmpegThreads(
-                    ResourcePolicy.memoryClassMb(context), Runtime.getRuntime().availableProcessors())));
+                    ResourcePolicy.memoryClassMb(context), Runtime.getRuntime().availableProcessors(), ResourcePolicy.powerConstrained(context))));
         }
         arguments.add(output.getAbsolutePath());
         command(context, directory, arguments);
@@ -187,7 +187,7 @@ final class ExtraMedia {
         }
         arguments.add("-threads");
         arguments.add(Integer.toString(ResourcePolicy.ffmpegThreads(
-                ResourcePolicy.memoryClassMb(context), Runtime.getRuntime().availableProcessors())));
+                ResourcePolicy.memoryClassMb(context), Runtime.getRuntime().availableProcessors(), ResourcePolicy.powerConstrained(context))));
         arguments.add(output.getAbsolutePath());
         command(context, directory, arguments);
         requireOutput(output);
@@ -262,7 +262,7 @@ final class ExtraMedia {
                         "-af", "aresample=48000,asetpts=PTS-STARTPTS,apad",
                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
                         "-pix_fmt", "yuv420p", "-threads", Integer.toString(ResourcePolicy.ffmpegThreads(
-                                ResourcePolicy.memoryClassMb(context), Runtime.getRuntime().availableProcessors())),
+                                ResourcePolicy.memoryClassMb(context), Runtime.getRuntime().availableProcessors(), ResourcePolicy.powerConstrained(context))),
                         "-video_track_timescale", "90000",
                         "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
                         "-shortest", "-map_metadata", "-1", "-map_chapters", "-1",
