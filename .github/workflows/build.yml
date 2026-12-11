@@ -110,6 +110,15 @@ jobs:
             echo "::warning::No permanent signing configured. Debug test artifacts only; public release disabled."
           fi
           if [ -n "$FIREBASE_B64" ]; then printf '%s' "$FIREBASE_B64" | base64 -d > app/google-services.json; fi
+      - name: Build APK and AAB
+        env:
+          VG_STORE_PASSWORD: ${{ secrets.VG_STORE_PASSWORD }}
+          VG_KEY_ALIAS: ${{ secrets.VG_KEY_ALIAS }}
+          VG_KEY_PASSWORD: ${{ secrets.VG_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          gradle --no-daemon bundleRelease
+          if [ -n "$VG_KEYSTORE_PATH" ]; then gradle --no-daemon -PvgSideload=true lintDebug testDebugUnitTest assembleRelease assembleDebug assembleDebugAndroidTest; else gradle --no-daemon -PvgSideload=true lintDebug testDebugUnitTest assembleDebug assembleDebugAndroidTest; fi
       - name: Print Android lint report
         if: always()
         shell: bash
@@ -128,15 +137,6 @@ jobs:
             app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
             app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
-      - name: Build APK and AAB
-        env:
-          VG_STORE_PASSWORD: ${{ secrets.VG_STORE_PASSWORD }}
-          VG_KEY_ALIAS: ${{ secrets.VG_KEY_ALIAS }}
-          VG_KEY_PASSWORD: ${{ secrets.VG_KEY_PASSWORD }}
-        shell: bash
-        run: |
-          gradle --no-daemon bundleRelease
-          if [ -n "$VG_KEYSTORE_PATH" ]; then gradle --no-daemon -PvgSideload=true lintDebug testDebugUnitTest assembleRelease assembleDebug assembleDebugAndroidTest; else gradle --no-daemon -PvgSideload=true lintDebug testDebugUnitTest assembleDebug assembleDebugAndroidTest; fi
       - uses: actions/upload-artifact@v4
         with:
           name: VideoGrab-build-22
