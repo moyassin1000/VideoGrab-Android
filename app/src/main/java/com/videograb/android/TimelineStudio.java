@@ -1,25 +1,329 @@
 package com.videograb.android;
-import android.app.*;import android.content.*;import android.net.Uri;import android.os.*;import android.widget.*;import java.io.*;import java.util.*;import org.json.JSONObject;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.ProgressDialog;
+import android.content.Context;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.VideoView;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Locale;
+
 final class TimelineStudio {
- static String t(boolean a,String en,String ar){return a?ar:en;}
- static boolean alive(Activity a){return !a.isFinishing()&&!a.isDestroyed();}
- static int dp(Activity a,int n){return (int)(n*a.getResources().getDisplayMetrics().density+.5f);}
- static TextView label(Activity a,LinearLayout l,String s){TextView v=new TextView(a);v.setText(s);l.addView(v);return v;}
- static SeekBar slider(Activity a,LinearLayout l,String s,int n){TextView v=label(a,l,s+" "+n);SeekBar b=new SeekBar(a);b.setMax(100);b.setProgress(n);l.addView(b);b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar x,int p,boolean u){v.setText(s+" "+p);}public void onStartTrackingTouch(SeekBar x){}public void onStopTrackingTouch(SeekBar x){}});return b;}
- static Spinner choices(Activity a,LinearLayout l,String[] names){Spinner s=new Spinner(a);s.setAdapter(new ArrayAdapter<String>(a,android.R.layout.simple_spinner_dropdown_item,names));l.addView(s);return s;}
- static void open(Activity a,Uri uri,boolean ar,Runnable refresh){
- LinearLayout l=new LinearLayout(a);l.setOrientation(1);l.setPadding(dp(a,16),dp(a,8),dp(a,16),0);ScrollView scroll=new ScrollView(a);scroll.addView(l);VideoView v=new VideoView(a);l.addView(v,new LinearLayout.LayoutParams(-1,dp(a,190)));
- TextView time=label(a,l,t(ar,"Loading preview…","تحميل المعاينة…"));label(a,l,t(ar,"Start","البداية"));SeekBar start=new SeekBar(a);l.addView(start);label(a,l,t(ar,"End","النهاية"));SeekBar end=new SeekBar(a);l.addView(end);Button play=new Button(a);play.setText(t(ar,"Preview selected segment","معاينة المقطع المحدد"));play.setEnabled(false);l.addView(play);
- label(a,l,t(ar,"Crop","قص الأبعاد"));Spinner crop=choices(a,l,new String[]{t(ar,"Original","الأصلية"),"1:1","16:9","9:16"});label(a,l,t(ar,"Rotate","التدوير"));Spinner rotate=choices(a,l,new String[]{"0°","90°","180°","270°"});
- SeekBar bright=slider(a,l,t(ar,"Brightness","السطوع"),50),contrast=slider(a,l,t(ar,"Contrast","التباين"),50),sat=slider(a,l,t(ar,"Saturation","التشبع"),50),volume=slider(a,l,t(ar,"Volume","الصوت"),100);label(a,l,t(ar,"Preview is the original selected clip; effects apply on export.","المعاينة للمقطع الأصلي؛ التأثيرات تظهر بعد التصدير."));
- AlertDialog d=new AlertDialog.Builder(a).setTitle(t(ar,"Timeline studio","استوديو الفيديو")).setView(scroll).setPositiveButton(t(ar,"Export MP4","تصدير MP4"),null).setNegativeButton(t(ar,"Cancel","إلغاء"),null).create();d.show();Button save=d.getButton(AlertDialog.BUTTON_POSITIVE);save.setEnabled(false);boolean[] ready={false},playing={false};Handler h=new Handler(Looper.getMainLooper());Runnable showTime=()->time.setText(StudioPlan.sec(start.getProgress())+" – "+StudioPlan.sec(end.getProgress())+" s");
- v.setOnPreparedListener(mp->{if(!d.isShowing())return;int duration=v.getDuration();if(duration<100)return;start.setMax(duration);end.setMax(duration);end.setProgress(duration);ready[0]=true;save.setEnabled(true);play.setEnabled(true);showTime.run();v.seekTo(0);});v.setOnErrorListener((x,w,e)->{ready[0]=false;save.setEnabled(false);play.setEnabled(false);time.setText(t(ar,"Preview unsupported","المعاينة غير مدعومة"));return true;});
- SeekBar.OnSeekBarChangeListener bounds=new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean user){if(user&&ready[0]){playing[0]=false;v.pause();if(b==start&&n>end.getProgress()-100)start.setProgress(Math.max(0,end.getProgress()-100));if(b==end&&n<start.getProgress()+100)end.setProgress(Math.min(end.getMax(),start.getProgress()+100));v.seekTo(b.getProgress());}showTime.run();}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}};start.setOnSeekBarChangeListener(bounds);end.setOnSeekBarChangeListener(bounds);
- play.setOnClickListener(x->{playing[0]=true;v.seekTo(start.getProgress());v.start();});Runnable tick=new Runnable(){public void run(){if(!d.isShowing())return;if(playing[0]&&v.getCurrentPosition()>=end.getProgress()){v.pause();playing[0]=false;}h.postDelayed(this,100);}};h.post(tick);d.setOnDismissListener(x->{h.removeCallbacksAndMessages(null);v.stopPlayback();});save.setOnClickListener(x->{try{StudioPlan p=new StudioPlan(start.getProgress(),end.getProgress(),crop.getSelectedItemPosition(),bright.getProgress(),contrast.getProgress(),sat.getProgress(),volume.getProgress(),rotate.getSelectedItemPosition());d.dismiss();export(a,uri,p,ar,refresh);}catch(IllegalArgumentException e){time.setText(t(ar,"Invalid range","نطاق غير صالح"));}});v.setVideoURI(uri);
- }
- static void render(Context c,File dir,File input,File output,StudioPlan p)throws Exception{
- ArrayList<String> args=new ArrayList<>(Arrays.asList("-ss",StudioPlan.sec(p.start),"-i",input.getAbsolutePath(),"-t",StudioPlan.sec(p.end-p.start),"-map","0:v:0","-map","0:a:0?","-vf",p.filter(),"-c:v","libx264","-pix_fmt","yuv420p","-preset","veryfast","-crf","23","-c:a","aac","-movflags","+faststart"));
- if(p.volume==0)args.add("-an");else{String probe=ExtraMedia.command(c,dir,Arrays.asList("-i",input.getAbsolutePath(),"-map","0:v:0","-t","0","-f","null","-"));if(java.util.regex.Pattern.compile("(?m)^\\s*Stream #0:[^\\r\\n]*?: Audio:").matcher(probe).find())Collections.addAll(args,"-af",String.format(Locale.US,"volume=%.3f",p.volume/100.0));}args.add(output.getAbsolutePath());ExtraMedia.command(c,dir,args);if(output.length()==0)throw new IOException("Empty export");
- }
- static void export(Activity a,Uri uri,StudioPlan p,boolean ar,Runnable refresh){ProgressDialog progress=new ProgressDialog(a);progress.setMessage(t(ar,"Exporting…","جارٍ التصدير…"));progress.setCancelable(false);progress.show();Context c=a.getApplicationContext();LocalTools.worker.execute(()->{File dir=new File(c.getCacheDir(),"studio-"+UUID.randomUUID());try{if(!dir.mkdirs())throw new IOException("Storage unavailable");File in=new File(dir,"input.media"),out=new File(dir,"edited.mp4");try(InputStream src=c.getContentResolver().openInputStream(uri);OutputStream dst=new FileOutputStream(in)){if(src==null)throw new IOException("File unavailable");byte[] b=new byte[65536];int n;while((n=src.read(b))!=-1){if(dir.getUsableSpace()<32L*1024*1024)throw new IOException("Not enough storage");dst.write(b,0,n);}}render(c,dir,in,out,p);String name="VideoGrab_Studio_"+System.currentTimeMillis()+".mp4";Uri saved=LibraryStore.save(c,out,name,()->false);LibraryStore.append(c,new JSONObject().put("name",name).put("uri",saved.toString()).put("title",name).put("source","Local").put("type","video/mp4").put("bytes",out.length()));a.runOnUiThread(()->{if(!alive(a))return;progress.dismiss();refresh.run();Toast.makeText(a,t(ar,"Edited copy saved","تم حفظ النسخة المعدلة"),Toast.LENGTH_LONG).show();});}catch(Exception e){a.runOnUiThread(()->{if(!alive(a))return;progress.dismiss();new AlertDialog.Builder(a).setTitle(t(ar,"Export failed","تعذر التصدير")).setMessage(ErrorDetails.summarize(e,800)).setPositiveButton("OK",null).show();});}finally{File[] fs=dir.listFiles();if(fs!=null)for(File file:fs)file.delete();dir.delete();}});}
+    private TimelineStudio() {}
+
+    private static String text(boolean arabic, String english, String arabicText) {
+        return arabic ? arabicText : english;
+    }
+
+    private static boolean alive(Activity activity) {
+        return !activity.isFinishing() && !activity.isDestroyed();
+    }
+
+    private static int dp(Activity activity, int value) {
+        return (int) (value * activity.getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private static TextView label(Activity activity, LinearLayout parent, String value) {
+        TextView view = new TextView(activity);
+        view.setText(value);
+        parent.addView(view);
+        return view;
+    }
+
+    private static SeekBar slider(Activity activity, LinearLayout parent, String title, int value) {
+        TextView valueLabel = label(activity, parent, title + " " + value);
+        SeekBar slider = new SeekBar(activity);
+        slider.setMax(100);
+        slider.setProgress(value);
+        parent.addView(slider);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                valueLabel.setText(title + " " + progress);
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        return slider;
+    }
+
+    private static Spinner choices(Activity activity, LinearLayout parent, String[] values) {
+        Spinner spinner = new Spinner(activity);
+        spinner.setAdapter(new ArrayAdapter<>(
+                activity, android.R.layout.simple_spinner_dropdown_item, values));
+        parent.addView(spinner);
+        return spinner;
+    }
+
+    static void open(Activity activity, Uri uri, boolean arabic, Runnable refresh) {
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), 0);
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.addView(panel);
+        VideoView preview = new VideoView(activity);
+        panel.addView(preview, new LinearLayout.LayoutParams(-1, dp(activity, 190)));
+
+        TextView time = label(activity, panel, text(arabic, "Loading preview…", "تحميل المعاينة…"));
+        label(activity, panel, text(arabic, "Start", "البداية"));
+        SeekBar start = new SeekBar(activity);
+        panel.addView(start);
+        label(activity, panel, text(arabic, "End", "النهاية"));
+        SeekBar end = new SeekBar(activity);
+        panel.addView(end);
+
+        Button play = new Button(activity);
+        play.setText(text(arabic, "Preview selected segment", "معاينة المقطع المحدد"));
+        play.setEnabled(false);
+        panel.addView(play);
+
+        label(activity, panel, text(arabic, "Crop", "قص الأبعاد"));
+        Spinner crop = choices(activity, panel, new String[] {
+                text(arabic, "Original", "الأصلية"), "1:1", "16:9", "9:16"
+        });
+        label(activity, panel, text(arabic, "Rotate", "التدوير"));
+        Spinner rotation = choices(activity, panel, new String[] {"0°", "90°", "180°", "270°"});
+
+        SeekBar brightness = slider(activity, panel, text(arabic, "Brightness", "السطوع"), 50);
+        SeekBar contrast = slider(activity, panel, text(arabic, "Contrast", "التباين"), 50);
+        SeekBar saturation = slider(activity, panel, text(arabic, "Saturation", "التشبع"), 50);
+        SeekBar volume = slider(activity, panel, text(arabic, "Volume", "الصوت"), 100);
+
+        label(activity, panel, text(arabic, "Export quality", "جودة التصدير"));
+        Spinner quality = choices(activity, panel, new String[] {
+                text(arabic, "Smaller file", "حجم أصغر"),
+                text(arabic, "Balanced", "متوازن"),
+                text(arabic, "High quality", "جودة عالية")
+        });
+
+        label(activity, panel, text(
+                arabic,
+                "Preview shows the original clip. Crop, color and audio effects are applied on export.",
+                "المعاينة تعرض الفيديو الأصلي. يتم تطبيق القص والألوان والصوت عند التصدير."));
+
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle(text(arabic, "Timeline studio", "استوديو الفيديو"))
+                .setView(scroll)
+                .setPositiveButton(text(arabic, "Export MP4", "تصدير MP4"), null)
+                .setNegativeButton(text(arabic, "Cancel", "إلغاء"), null)
+                .create();
+        dialog.show();
+
+        Button export = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        export.setEnabled(false);
+        boolean[] ready = {false};
+        boolean[] playing = {false};
+        Handler handler = new Handler(Looper.getMainLooper());
+        Runnable updateTime = () -> time.setText(
+                StudioPlan.sec(start.getProgress()) + " – "
+                        + StudioPlan.sec(end.getProgress()) + " s");
+
+        preview.setOnPreparedListener(mediaPlayer -> {
+            if (!dialog.isShowing()) return;
+            int duration = preview.getDuration();
+            if (duration < 100) return;
+            start.setMax(duration);
+            end.setMax(duration);
+            end.setProgress(duration);
+            ready[0] = true;
+            export.setEnabled(true);
+            play.setEnabled(true);
+            updateTime.run();
+            preview.seekTo(0);
+        });
+        preview.setOnErrorListener((view, what, extra) -> {
+            ready[0] = false;
+            export.setEnabled(false);
+            play.setEnabled(false);
+            time.setText(text(arabic, "Preview unsupported", "المعاينة غير مدعومة"));
+            return true;
+        });
+
+        SeekBar.OnSeekBarChangeListener bounds = new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                if (fromUser && ready[0]) {
+                    playing[0] = false;
+                    preview.pause();
+                    if (bar == start && value > end.getProgress() - 100) {
+                        start.setProgress(Math.max(0, end.getProgress() - 100));
+                    }
+                    if (bar == end && value < start.getProgress() + 100) {
+                        end.setProgress(Math.min(end.getMax(), start.getProgress() + 100));
+                    }
+                    preview.seekTo(bar.getProgress());
+                }
+                updateTime.run();
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        };
+        start.setOnSeekBarChangeListener(bounds);
+        end.setOnSeekBarChangeListener(bounds);
+
+        play.setOnClickListener(view -> {
+            playing[0] = true;
+            preview.seekTo(start.getProgress());
+            preview.start();
+        });
+
+        Runnable playbackTick = new Runnable() {
+            @Override public void run() {
+                if (!dialog.isShowing()) return;
+                if (playing[0] && preview.getCurrentPosition() >= end.getProgress()) {
+                    preview.pause();
+                    playing[0] = false;
+                }
+                handler.postDelayed(this, 100);
+            }
+        };
+        handler.post(playbackTick);
+        dialog.setOnDismissListener(ignored -> {
+            handler.removeCallbacksAndMessages(null);
+            preview.stopPlayback();
+        });
+
+        export.setOnClickListener(view -> {
+            try {
+                StudioPlan plan = new StudioPlan(
+                        start.getProgress(),
+                        end.getProgress(),
+                        crop.getSelectedItemPosition(),
+                        brightness.getProgress(),
+                        contrast.getProgress(),
+                        saturation.getProgress(),
+                        volume.getProgress(),
+                        rotation.getSelectedItemPosition(),
+                        quality.getSelectedItemPosition());
+                dialog.dismiss();
+                export(activity, uri, plan, arabic, refresh);
+            } catch (IllegalArgumentException error) {
+                time.setText(text(arabic, "Invalid range", "نطاق غير صالح"));
+            }
+        });
+        preview.setVideoURI(uri);
+    }
+
+    static void render(Context context, File directory, File input, File output, StudioPlan plan)
+            throws Exception {
+        ArrayList<String> arguments = new ArrayList<>(Arrays.asList(
+                "-ss", StudioPlan.sec(plan.start),
+                "-i", input.getAbsolutePath(),
+                "-t", StudioPlan.sec(plan.end - plan.start),
+                "-map", "0:v:0",
+                "-map", "0:a:0?",
+                "-vf", plan.filter(),
+                "-c:v", "libx264",
+                "-pix_fmt", "yuv420p",
+                "-preset", "veryfast",
+                "-crf", String.valueOf(plan.crf()),
+                "-threads", "2",
+                "-c:a", "aac",
+                "-movflags", "+faststart"));
+
+        if (plan.volume == 0) {
+            arguments.add("-an");
+        } else {
+            String probe = ExtraMedia.command(context, directory, Arrays.asList(
+                    "-i", input.getAbsolutePath(), "-map", "0:v:0", "-t", "0", "-f", "null", "-"));
+            boolean hasAudio = java.util.regex.Pattern
+                    .compile("(?m)^\\s*Stream #0:[^\\r\\n]*?: Audio:")
+                    .matcher(probe)
+                    .find();
+            if (hasAudio) {
+                Collections.addAll(arguments, "-af",
+                        String.format(Locale.US, "volume=%.3f", plan.volume / 100.0));
+            }
+        }
+
+        arguments.add(output.getAbsolutePath());
+        ExtraMedia.command(context, directory, arguments);
+        if (!output.isFile() || output.length() == 0) throw new IOException("Empty export");
+    }
+
+    static void export(Activity activity, Uri uri, StudioPlan plan, boolean arabic, Runnable refresh) {
+        ProgressDialog progress = new ProgressDialog(activity);
+        progress.setMessage(text(arabic, "Exporting…", "جارٍ التصدير…"));
+        progress.setCancelable(false);
+        progress.show();
+
+        Context app = activity.getApplicationContext();
+        LocalTools.worker.execute(() -> {
+            File directory = new File(app.getCacheDir(), "studio-" + java.util.UUID.randomUUID());
+            try {
+                if (!directory.mkdirs()) throw new IOException("Storage unavailable");
+                File input = new File(directory, "input.media");
+                File output = new File(directory, "edited.mp4");
+
+                try (InputStream source = app.getContentResolver().openInputStream(uri);
+                     OutputStream target = new FileOutputStream(input)) {
+                    if (source == null) throw new IOException("File unavailable");
+                    byte[] buffer = new byte[64 * 1024];
+                    int count;
+                    while ((count = source.read(buffer)) != -1) {
+                        if (directory.getUsableSpace() < 32L * 1024 * 1024) {
+                            throw new IOException("Not enough storage");
+                        }
+                        target.write(buffer, 0, count);
+                    }
+                }
+
+                render(app, directory, input, output, plan);
+                String name = "VideoGrab_Studio_" + System.currentTimeMillis() + ".mp4";
+                Uri saved = LibraryStore.save(app, output, name, () -> false);
+                LibraryStore.append(app, new JSONObject()
+                        .put("name", name)
+                        .put("uri", saved.toString())
+                        .put("title", name)
+                        .put("source", "Local")
+                        .put("type", "video/mp4")
+                        .put("bytes", output.length())
+                        .put("time", System.currentTimeMillis()));
+
+                activity.runOnUiThread(() -> {
+                    if (!alive(activity)) return;
+                    progress.dismiss();
+                    refresh.run();
+                    android.widget.Toast.makeText(
+                            activity,
+                            text(arabic, "Edited copy saved", "تم حفظ النسخة المعدلة"),
+                            android.widget.Toast.LENGTH_LONG).show();
+                });
+            } catch (Throwable error) {
+                activity.runOnUiThread(() -> {
+                    if (!alive(activity)) return;
+                    progress.dismiss();
+                    new AlertDialog.Builder(activity)
+                            .setTitle(text(arabic, "Export failed", "تعذر التصدير"))
+                            .setMessage(ErrorDetails.summarize(error, 800))
+                            .setPositiveButton("OK", null)
+                            .show();
+                });
+            } finally {
+                File[] files = directory.listFiles();
+                if (files != null) {
+                    for (File file : files) file.delete();
+                }
+                directory.delete();
+            }
+        });
+    }
 }
