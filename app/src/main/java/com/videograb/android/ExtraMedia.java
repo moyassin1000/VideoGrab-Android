@@ -35,8 +35,8 @@ final class ExtraMedia {
     private static final Pattern AUDIO_STREAM =
             Pattern.compile("(?m)^\\s*Stream #0:[^\\r\\n]*?: Audio:");
     private static final java.util.concurrent.Semaphore PROCESS_SLOTS =
-            new java.util.concurrent.Semaphore(2, true);
-    private static final ExecutorService PROCESS_READERS = Executors.newFixedThreadPool(2);
+            new java.util.concurrent.Semaphore(1, true);
+    private static final ExecutorService PROCESS_READERS = Executors.newFixedThreadPool(1);
 
     private ExtraMedia() {}
 
