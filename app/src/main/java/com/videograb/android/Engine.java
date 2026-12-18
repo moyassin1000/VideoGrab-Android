@@ -4,7 +4,7 @@ import com.yausername.youtubedl_android.YoutubeDL;
 import com.yausername.youtubedl_android.YoutubeDLRequest;
 import com.yausername.ffmpeg.FFmpeg;
 final class Engine {
- private static boolean ready,ffmpeg,checked; private static volatile boolean impersonationAvailable=false; static final String VERSION="2026.12.06"; private static final String SHA256="72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d";
+ private static boolean ready,ffmpeg,checked; private static volatile boolean impersonationAvailable=false; static final String VERSION="2026.12.12"; private static final String SHA256="64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf";
  static synchronized void prepare(Context c,boolean merge)throws Exception{if(!ready){YoutubeDL.INSTANCE.init(c.getApplicationContext());ready=true;}if(merge&&!ffmpeg){FFmpeg.INSTANCE.init(c.getApplicationContext());installCppRuntime(c);ffmpeg=true;}}
  static java.io.File ffmpegLibDir(Context c){return new java.io.File(c.getNoBackupFilesDir(),"youtubedl-android/packages/ffmpeg/usr/lib");}
  private static void installCppRuntime(Context c)throws java.io.IOException{

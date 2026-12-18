@@ -4,8 +4,8 @@ VideoGrab is a native Android media downloader and local media toolkit. It accep
 
 ## Current version
 
-- Version: **3.3.0**
-- Version code: **22**
+- Version: **3.4.0**
+- Version code: **24**
 - Application ID: `com.videograb.android`
 - Minimum Android: 10 (API 29)
 - Target Android: API 36
@@ -86,3 +86,11 @@ Review the upstream licenses and distribution obligations before distributing bi
 - Hardened foreground downloads with sticky service recovery, queue restoration, notification pause/resume actions, and a bounded partial wake lock.
 - Removed unused duplicate save helpers and stale analysis state from the main activity.
 - Added Android lint to the CI verification path.
+
+## 3.4.0 (Build 24)
+
+- Normalize recognized YouTube short/Shorts links and remove selected share tracking on known public video routes; preserve unknown parameters and signed/direct URLs.
+- Retry temporary analysis network/server failures at most twice, with cancellable backoff and a 150-second overall analysis deadline.
+- Resolve known same-platform public share redirects for eligible extraction failures; stop on access restrictions and rate limiting.
+- Show specific Arabic/English failure categories, engine version, attempt count and a copyable redacted diagnostic report.
+- Bundle stable yt-dlp 2026.12.12 with its pinned SHA-256; APK builds verify the checksum. Source restrictions still apply.

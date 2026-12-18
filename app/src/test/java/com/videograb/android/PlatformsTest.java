@@ -30,4 +30,40 @@ public class PlatformsTest {
         assertEquals("", Platforms.extract("not a link"));
         assertEquals("", Platforms.extract("https://user@example.org"));
     }
+
+    @Test
+    public void normalizesCopiedPublicLinksWithoutDroppingMeaningfulParameters() {
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5", Platforms.normalize(
+                "شاهد الفيديو «https://youtu.be/dQw4w9WgXcQ?si=tracking&t=5»"));
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=example", Platforms.normalize(
+                "https://www.youtube.com/shorts/dQw4w9WgXcQ?list=example&feature=share"));
+        assertEquals("https://www.instagram.com/reel/AbCd123/?foo=a%2Fb", Platforms.normalize(
+                "https://www.instagram.com/reel/AbCd123/?igsh=tracking&foo=a%2Fb"));
+        assertEquals("https://www.facebook.com/watch/?v=123", Platforms.normalize(
+                "https://www.facebook.com/watch/?v=123&mibextid=tracking"));
+        assertEquals("https://www.tiktok.com/@example/video/123?foo=keep", Platforms.normalize(
+                "https://www.tiktok.com/@example/video/123?is_from_webapp=1&foo=keep"));
+        assertEquals("https://vm.tiktok.com/abc/?_t=signed", Platforms.normalize(
+                "https://vm.tiktok.com/abc/?_t=signed"));
+        assertEquals("https://example.com/video.mp4?si=mustkeep&token=a%2Bb", Platforms.normalize(
+                "https://example.com/video.mp4?si=mustkeep&token=a%2Bb"));
+        assertEquals("https://example.com/video.mp4?token=abc.", Platforms.normalize(
+                "https://example.com/video.mp4?token=abc."));
+    }
+
+    @Test
+    public void validatesShareRedirectsStrictly() {
+        String share = "https://fb.watch/abc/";
+        org.junit.Assert.assertTrue(Platforms.isShortShareLink(share));
+        org.junit.Assert.assertTrue(Platforms.isDirectRedirectTarget(share, "https://www.facebook.com/reel/123"));
+        org.junit.Assert.assertTrue(Platforms.isSafeShareRedirect(share, "https://www.facebook.com/share/v/abc/"));
+        org.junit.Assert.assertFalse(Platforms.isDirectRedirectTarget(share, "https://www.facebook.com.evil.example/reel/123"));
+        org.junit.Assert.assertFalse(Platforms.isDirectRedirectTarget(share, "https://facebook.com/login/"));
+        org.junit.Assert.assertFalse(Platforms.isDirectRedirectTarget(share, "http://facebook.com/reel/123"));
+        org.junit.Assert.assertFalse(Platforms.isDirectRedirectTarget(share, "https://person@facebook.com/reel/123"));
+        org.junit.Assert.assertFalse(Platforms.isDirectRedirectTarget(share, "https://facebook.com:8443/reel/123"));
+        org.junit.Assert.assertFalse(Platforms.isDirectRedirectTarget(share, "https://www.tiktok.com/@x/video/123"));
+        org.junit.Assert.assertFalse(Platforms.isSafeShareRedirect(share, "https://facebook.com/login/"));
+        org.junit.Assert.assertFalse(Platforms.isDirectRedirectTarget(share, null));
+    }
 }

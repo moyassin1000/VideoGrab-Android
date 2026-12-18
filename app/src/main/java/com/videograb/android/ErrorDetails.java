@@ -10,7 +10,7 @@ final class ErrorDetails {
    else if(!lower.startsWith("warning:")&&!lower.startsWith("deprecationwarning")&&!lower.startsWith("to suppress")&&!lower.startsWith("run 'yt-dlp")&&!lower.contains("older than 90 days"))fallback=line;
   }
   String msg=!selected.isEmpty()?selected:!fallback.isEmpty()?fallback:"Download failed; no specific error reported. Try again or update the app.";
-  msg=msg.replaceAll("https?://[^\\s]+","[URL]").replaceAll("[\\r\\n]+"," ");
+  msg=msg.replaceAll("(?i)https?://[^\\s]+","[URL]").replaceAll("[\\r\\n]+"," ");
   return msg.length()>limit?msg.substring(0,limit)+"…":msg;
  }
 }
