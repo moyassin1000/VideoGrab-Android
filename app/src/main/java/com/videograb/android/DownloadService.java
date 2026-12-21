@@ -158,6 +158,7 @@ public class DownloadService extends Service {
                     JSONObject item = saved.optJSONObject(i);
                     if (item == null) continue;
                     Job job = Job.fromJson(item);
+                    if (!DownloadQueueView.visible(job.state)) continue;
                     if (job.id != null && !job.id.isEmpty()) JOBS.put(job.id, job);
                 }
             } catch (Exception error) {
@@ -178,7 +179,9 @@ public class DownloadService extends Service {
         load(context);
         synchronized (LOCK) {
             JSONArray result = new JSONArray();
-            for (Job job : JOBS.values()) result.put(job.toJson());
+            for (Job job : JOBS.values()) {
+                if (DownloadQueueView.visible(job.state)) result.put(job.toJson());
+            }
             return result;
         }
     }
@@ -793,8 +796,11 @@ public class DownloadService extends Service {
             if (job.discard) clean(directory);
         } finally {
             main.post(() -> {
-                active = Math.max(0, active - 1);
-                persist(this);
+                synchronized (LOCK) {
+                    active = Math.max(0, active - 1);
+                    if (!DownloadQueueView.visible(job.state)) JOBS.remove(job.id);
+                    persist(this);
+                }
             });
         }
     }

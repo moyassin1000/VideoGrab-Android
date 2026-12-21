@@ -4,8 +4,8 @@ VideoGrab is a native Android media downloader and local media toolkit. It accep
 
 ## Current version
 
-- Version: **3.5.0**
-- Version code: **25**
+- Version: **3.6.0**
+- Version code: **26**
 - Application ID: `com.videograb.android`
 - Minimum Android: 10 (API 29)
 - Target Android: API 36
@@ -101,3 +101,9 @@ Review the upstream licenses and distribution obligations before distributing bi
 - Detect public YouTube playlist URLs, extract all accessible non-live entries and add the complete playlist to the persistent download queue.
 - Preserve per-video pause, resume, retry, duplicate detection, quality, scheduling and subtitle settings.
 - Skip private, deleted, restricted and live entries with a visible skipped-item count; no login, DRM or access-control bypass is attempted.
+
+## 3.6.0 (Build 26)
+
+- Keep the download manager focused on active and actionable jobs.
+- Remove completed jobs from the download and analysis views automatically after the file is saved.
+- Show completed media exclusively in the dedicated downloaded-files library.
