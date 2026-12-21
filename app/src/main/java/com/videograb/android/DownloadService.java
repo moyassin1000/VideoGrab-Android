@@ -25,7 +25,9 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -119,6 +121,29 @@ public class DownloadService extends Service {
         }
     }
 
+    static final class Request {
+        final String url;
+        final String selector;
+        final String title;
+        final String quality;
+        final String key;
+        final boolean fast;
+        final long scheduledAt;
+        final String subtitles;
+
+        Request(String url, String selector, String title, String quality, String key,
+                boolean fast, long scheduledAt, String subtitles) {
+            this.url = url;
+            this.selector = selector;
+            this.title = title;
+            this.quality = quality;
+            this.key = key;
+            this.fast = fast;
+            this.scheduledAt = scheduledAt;
+            this.subtitles = subtitles;
+        }
+    }
+
     private static android.content.SharedPreferences preferences(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
@@ -167,33 +192,51 @@ public class DownloadService extends Service {
     static boolean enqueue(Context context, String url, String selector, String title,
                            String quality, String key, boolean fast, long scheduledAt,
                            String subtitles) {
+        Request request = new Request(url, selector, title, quality, key, fast,
+                scheduledAt, subtitles);
+        return enqueueAll(context, Collections.singletonList(request)) == 1;
+    }
+
+    static int enqueueAll(Context context, List<Request> requests) {
         load(context);
+        int added = 0;
+        boolean hasImmediate = false;
+        boolean hasScheduled = false;
         synchronized (LOCK) {
-            for (Job existing : JOBS.values()) {
-                if (key.equals(existing.key) && !"done".equals(existing.state)
-                        && !"canceled".equals(existing.state) && !"failed".equals(existing.state)) {
-                    return false;
+            for (Request request : requests) {
+                if (request == null || request.url == null || request.key == null
+                        || request.url.isEmpty() || request.key.isEmpty()) continue;
+                boolean duplicate = false;
+                for (Job existing : JOBS.values()) {
+                    if (request.key.equals(existing.key) && !"done".equals(existing.state)
+                            && !"canceled".equals(existing.state) && !"failed".equals(existing.state)) {
+                        duplicate = true;
+                        break;
+                    }
                 }
+                if (duplicate) continue;
+                Job job = new Job();
+                job.id = UUID.randomUUID().toString();
+                job.url = request.url;
+                job.selector = request.selector;
+                job.title = request.title;
+                job.quality = request.quality;
+                job.key = request.key;
+                job.fast = request.fast;
+                job.scheduledAt = request.scheduledAt;
+                job.subtitles = ScheduleRules.safeLanguage(request.subtitles);
+                if (request.scheduledAt > 0) {
+                    job.state = "scheduled";
+                    hasScheduled = true;
+                } else hasImmediate = true;
+                JOBS.put(job.id, job);
+                added++;
             }
-            Job job = new Job();
-            job.id = UUID.randomUUID().toString();
-            job.url = url;
-            job.selector = selector;
-            job.title = title;
-            job.quality = quality;
-            job.key = key;
-            job.fast = fast;
-            job.scheduledAt = scheduledAt;
-            job.subtitles = ScheduleRules.safeLanguage(subtitles);
-            if (scheduledAt > 0) job.state = "scheduled";
-            JOBS.put(job.id, job);
-            persist(context);
+            if (added > 0) persist(context);
         }
-        if (scheduledAt > 0) {
-            refreshSchedule(context);
-            return true;
-        }
-        return startService(context);
+        if (hasScheduled) refreshSchedule(context);
+        if (hasImmediate) startService(context);
+        return added;
     }
 
     static void ensureRunning(Context context) {

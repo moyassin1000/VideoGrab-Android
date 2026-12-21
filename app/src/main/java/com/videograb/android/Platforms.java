@@ -118,6 +118,40 @@ public final class Platforms {
         return false;
     }
 
+    static String youtubeVideoId(String text) {
+        String url = extract(text);
+        URI uri = httpsUri(url);
+        if (uri == null || !"YouTube".equals(platform(uri))) return "";
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        String path = uri.getRawPath() == null ? "" : uri.getRawPath();
+        if (domain(host, "youtu.be") && path.matches("/[A-Za-z0-9_-]{11}/?")) {
+            return path.substring(1).replace("/", "");
+        }
+        if (path.matches("/shorts/[A-Za-z0-9_-]{11}/?")) {
+            return path.substring("/shorts/".length()).replace("/", "");
+        }
+        return queryValue(uri, "v", YOUTUBE_ID);
+    }
+
+    static String youtubePlaylistId(String text) {
+        String url = extract(text);
+        URI uri = httpsUri(url);
+        if (uri == null || !"YouTube".equals(platform(uri))) return "";
+        return queryValue(uri, "list", Pattern.compile("[A-Za-z0-9_-]{10,200}"));
+    }
+
+    private static String queryValue(URI uri, String wanted, Pattern valuePattern) {
+        String raw = uri.getRawQuery();
+        if (raw == null) return "";
+        for (String part : raw.split("&")) {
+            int equals = part.indexOf('=');
+            if (equals <= 0 || !wanted.equals(part.substring(0, equals))) continue;
+            String value = part.substring(equals + 1);
+            if (valuePattern.matcher(value).matches()) return value;
+        }
+        return "";
+    }
+
     static boolean isShortShareLink(String url) {
         URI uri = httpsUri(url);
         if (uri == null) return false;
