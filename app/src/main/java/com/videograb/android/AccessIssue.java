@@ -61,7 +61,7 @@ final class AccessIssue {
             case NETWORK: return ar ? "تعذر الاتصال أو لم يستجب خادم المصدر. تحقق من الإنترنت وأعد المحاولة." : "The network or source server did not respond. Check your connection and retry.";
             case UNSUPPORTED: return ar ? "الرابط غير مدعوم. جرّب رابط الفيديو الأصلي مباشرةً." : "Unsupported link. Try the original video URL.";
             case NO_FORMAT: return ar ? "لم يعرض المصدر صيغة فيديو قابلة للتنزيل." : "The source did not expose a downloadable video format.";
-            case PLAYLIST: return ar ? "اختر رابط فيديو واحداً وليس قائمة تشغيل." : "Choose a single video link, not a playlist.";
+            case PLAYLIST: return ar ? "تعذر استيراد القائمة. استخدم رابط قائمة تشغيل YouTube عامة." : "Could not import the playlist. Use a public YouTube playlist URL.";
             case LIVE: return ar ? "البث المباشر غير مدعوم. جرّب الفيديو بعد انتهاء البث." : "Live streams are not supported. Try the video when the stream ends.";
             case ENGINE: return ar ? "تعذر تشغيل محرك الفيديو. تحقق من تحديث التطبيق واعرض التفاصيل." : "The video engine could not start. Check for app updates and view details.";
             case EXTRACTOR: return ar ? "لم يتمكن المحرك من قراءة بيانات الفيديو من المصدر. اعرض التفاصيل." : "The engine could not read video metadata from the source. View details.";

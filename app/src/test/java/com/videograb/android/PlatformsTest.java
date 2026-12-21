@@ -66,4 +66,18 @@ public class PlatformsTest {
         org.junit.Assert.assertFalse(Platforms.isSafeShareRedirect(share, "https://facebook.com/login/"));
         org.junit.Assert.assertFalse(Platforms.isDirectRedirectTarget(share, null));
     }
+
+    @Test
+    public void detectsYoutubePlaylistAndVideoIdsWithoutTrustingSpoofedHosts() {
+        assertEquals("PL1234567890abcdef", Platforms.youtubePlaylistId(
+                "https://www.youtube.com/playlist?list=PL1234567890abcdef"));
+        assertEquals("PL1234567890abcdef", Platforms.youtubePlaylistId(
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PL1234567890abcdef"));
+        assertEquals("dQw4w9WgXcQ", Platforms.youtubeVideoId(
+                "https://youtu.be/dQw4w9WgXcQ?list=PL1234567890abcdef"));
+        assertEquals("", Platforms.youtubePlaylistId(
+                "https://youtube.com.example.org/playlist?list=PL1234567890abcdef"));
+        assertEquals("", Platforms.youtubePlaylistId(
+                "https://www.youtube.com/playlist?list=bad%2Fvalue"));
+    }
 }

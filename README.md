@@ -4,8 +4,8 @@ VideoGrab is a native Android media downloader and local media toolkit. It accep
 
 ## Current version
 
-- Version: **3.4.0**
-- Version code: **24**
+- Version: **3.5.0**
+- Version code: **25**
 - Application ID: `com.videograb.android`
 - Minimum Android: 10 (API 29)
 - Target Android: API 36
@@ -20,6 +20,7 @@ VideoGrab is a native Android media downloader and local media toolkit. It accep
 - Available quality selection where the extractor exposes formats; other platforms use the best available source quality.
 - Audio-only MP3 option where supported.
 - Batch links, subtitles where provided by the source, duplicate checks and download progress.
+- Public YouTube playlist import: analyze one playlist URL, review the available count, then queue every accessible video as an independent resumable job.
 - Platform support is source- and network-dependent. It does not bypass logins, privacy, age restrictions, DRM or other access controls.
 
 ### Media library
@@ -94,3 +95,9 @@ Review the upstream licenses and distribution obligations before distributing bi
 - Resolve known same-platform public share redirects for eligible extraction failures; stop on access restrictions and rate limiting.
 - Show specific Arabic/English failure categories, engine version, attempt count and a copyable redacted diagnostic report.
 - Bundle stable yt-dlp 2026.12.12 with its pinned SHA-256; APK builds verify the checksum. Source restrictions still apply.
+
+## 3.5.0 (Build 25)
+
+- Detect public YouTube playlist URLs, extract all accessible non-live entries and add the complete playlist to the persistent download queue.
+- Preserve per-video pause, resume, retry, duplicate detection, quality, scheduling and subtitle settings.
+- Skip private, deleted, restricted and live entries with a visible skipped-item count; no login, DRM or access-control bypass is attempted.
