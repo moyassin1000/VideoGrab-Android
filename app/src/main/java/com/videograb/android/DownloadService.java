@@ -720,13 +720,16 @@ public class DownloadService extends Service {
             }
             for (File file : mediaFiles) {
                 if (job.stop) throw new InterruptedIOException("Stopped");
-                Uri saved = LibraryStore.save(this, file, file.getName(), () -> job.stop);
+                String source = Platforms.detect(job.url);
+                Uri saved = LibraryStore.save(
+                        this, file, file.getName(), source, () -> job.stop);
                 LibraryStore.append(this, new JSONObject()
                         .put("name", file.getName())
                         .put("uri", saved.toString())
                         .put("type", LibraryStore.mime(file.getName()))
                         .put("title", job.title)
-                        .put("source", Platforms.detect(job.url))
+                        .put("source", source)
+                        .put("folder", LibraryStore.safeFolder(source))
                         .put("quality", job.quality)
                         .put("key", job.key)
                         .put("bytes", file.length())
@@ -830,13 +833,16 @@ public class DownloadService extends Service {
             if (captions != null) {
                 for (File file : captions) {
                     if (job.stop) break;
-                    Uri saved = LibraryStore.save(this, file, file.getName(), () -> job.stop);
+                    String source = Platforms.detect(job.url);
+                    Uri saved = LibraryStore.save(
+                            this, file, file.getName(), source, () -> job.stop);
                     LibraryStore.append(this, new JSONObject()
                             .put("name", file.getName())
                             .put("uri", saved.toString())
                             .put("type", LibraryStore.mime(file.getName()))
                             .put("title", file.getName())
-                            .put("source", Platforms.detect(job.url))
+                            .put("source", source)
+                            .put("folder", LibraryStore.safeFolder(source))
                             .put("key", job.key + ":subtitle:" + file.getName())
                             .put("bytes", file.length())
                             .put("time", System.currentTimeMillis()));

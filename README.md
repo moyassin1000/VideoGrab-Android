@@ -4,8 +4,8 @@ VideoGrab is a native Android media downloader and local media toolkit. It accep
 
 ## Current version
 
-- Version: **3.6.0**
-- Version code: **26**
+- Version: **3.7.0**
+- Version code: **27**
 - Application ID: `com.videograb.android`
 - Minimum Android: 10 (API 29)
 - Target Android: API 36
@@ -49,6 +49,8 @@ VideoGrab is a native Android media downloader and local media toolkit. It accep
 - `Engine.java` and `ImpersonationInstaller.java`: yt-dlp runtime initialization and optional browser request compatibility.
 - `DownloadService.java`: persistent foreground download queue and notification controls.
 - `LibraryStore.java`: MediaStore persistence and library index.
+- `DownloadScreenModel.java`: queue grouping, counters and download estimates.
+- `LibraryCatalog.java` and `LibraryPlayer.java`: library filtering, favorites and playlist playback.
 - `TimelineStudio.java` and `StudioPlan.java`: timeline editor UI and export settings.
 - `ExtraMedia.java` and `LocalTools.java`: local media processing.
 - `ci/`: reproducible engine packaging, build verification and update metadata tooling.
@@ -107,3 +109,11 @@ Review the upstream licenses and distribution obligations before distributing bi
 - Keep the download manager focused on active and actionable jobs.
 - Remove completed jobs from the download and analysis views automatically after the file is saved.
 - Show completed media exclusively in the dedicated downloaded-files library.
+
+## 3.7.0 (Build 27)
+
+- Split download and library state decisions into dedicated presentation components.
+- Add queue badges and separate active, paused/scheduled and attention sections.
+- Show estimated download size and time before confirmation when metadata permits.
+- Add favorites, visible-media playlist playback, resume progress and missing-file cleanup.
+- Organize new downloaded media into source folders under the selected VideoGrab folder.

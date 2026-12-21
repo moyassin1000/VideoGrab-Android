@@ -29,6 +29,7 @@ public class MainActivity extends ComponentActivity {
  private boolean ar, busy=false; private volatile boolean canceled=false; private volatile String processId=null;
  private String analyzedUrl="",resolvedAnalysisUrl="",videoTitle=""; private JSONArray records=new JSONArray();
  private final ArrayList<String> formatSelectors=new ArrayList<>(); private ImageView thumbnail; private TextView metadata,qualityHeading; private LinearLayout optionsCard,sourceCard; private int analysisStage=0; private LinearLayout qualityChoices,historyItems; private TextView historyCount; private String historyFilter=""; private int libraryFilter=0,librarySort=0; private long libraryRenderGeneration=0; private final ArrayList<Button> qualityButtons=new ArrayList<>(); private final ExecutorService artworkWorker=Executors.newSingleThreadExecutor(); private final ExecutorService libraryArtworkWorker=Executors.newFixedThreadPool(2); private final android.util.LruCache<String,android.graphics.Bitmap> libraryThumbCache=new android.util.LruCache<>(24); private long previewGeneration=0; private LinearLayout queueCard,queueItems,toolsCard; private TextView dashboard; private String queueFingerprint="",libraryFingerprint=""; private boolean wifiOnly=false; private int tab=0; private LinearLayout heroCard; private Button[] tabs;
+ private boolean libraryFavoritesOnly=false;
  private void resetFormats(){formatSelectors.clear();estimatedSizes.clear();qualityButtons.clear();qualityChoices.removeAllViews();ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{t("Analyze the link first","حلل الرابط أولاً")});a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);quality.setAdapter(a);quality.setEnabled(false);}
  private void configureFormats(JSONObject info,String url){formatSelectors.clear();estimatedSizes.clear();ArrayList<String> names=new ArrayList<>();boolean youtube=Platforms.detect(url).equals("YouTube");JSONArray fs=info.optJSONArray("formats");TreeSet<Integer> heights=new TreeSet<>(Collections.reverseOrder());boolean audioAvailable=false,hasSeparateAudio=false;
  if(fs!=null)for(int i=0;i<fs.length();i++){JSONObject f=fs.optJSONObject(i);if(f==null||f.optBoolean("has_drm",false))continue;String vc=f.optString("vcodec","none"),ac=f.optString("acodec","none");boolean video=!vc.equals("none")&&!vc.isEmpty(),audio=!ac.equals("none")&&!ac.isEmpty();if(audio)audioAvailable=true;if(audio&&!video)hasSeparateAudio=true;int h=f.optInt("height",0);if(video&&h>0&&(audio||hasSeparateAudio))heights.add(h);}
@@ -84,8 +85,65 @@ public class MainActivity extends ComponentActivity {
  private void chooseFolder(){EditText input=new EditText(this);input.setSingleLine(true);input.setText(getPreferences(0).getString("saveFolder","VideoGrab"));new AlertDialog.Builder(this).setTitle(t("Folder under Downloads","مجلد داخل التنزيلات")).setView(input).setPositiveButton(t("Save","حفظ"),(d,w)->{String n=input.getText().toString().trim();if(n.isEmpty()||n.length()>50||n.contains("/")||n.contains("\\\\")||n.equals(".")||n.equals("..")||n.matches(".*[\\p{Cntrl}].*")){Toast.makeText(this,t("Invalid folder name","اسم المجلد غير صالح"),Toast.LENGTH_SHORT).show();return;}getPreferences(0).edit().putString("saveFolder",n).apply();}).setNegativeButton(t("Cancel","إلغاء"),null).show();}
  private void diagnostics(){boolean configured=!com.google.firebase.FirebaseApp.getApps(this).isEmpty();if(!configured){new AlertDialog.Builder(this).setTitle(t("Diagnostics","التشخيص")).setMessage(t("Firebase is not configured in this build. No analytics or crash reports are sent.","لم يتم إعداد Firebase في هذه النسخة. لا يتم إرسال تحليلات أو تقارير أعطال.")).setPositiveButton("OK",null).show();return;}boolean enabled=getPreferences(0).getBoolean("diagnostics",false);new AlertDialog.Builder(this).setTitle(t("Optional analytics and crash reports","التحليلات وتقارير الأعطال الاختيارية")).setMessage(t("Allow basic usage and crash reports? Video links are not logged by the app.","هل تسمح بإحصاءات الاستخدام وتقارير الأعطال؟ التطبيق لا يسجل روابط الفيديو في التحليلات.")).setPositiveButton(t("Enable","تفعيل"),(d,w)->setDiagnostics(true)).setNegativeButton(t("Disable","تعطيل"),(d,w)->setDiagnostics(false)).setNeutralButton(enabled?t("Enabled","مفعّل"):t("Disabled","معطّل"),null).show();}
  private void setDiagnostics(boolean on){if(com.google.firebase.FirebaseApp.getApps(this).isEmpty())return;getPreferences(0).edit().putBoolean("diagnostics",on).apply();com.google.firebase.analytics.FirebaseAnalytics.getInstance(this).setAnalyticsCollectionEnabled(on);com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(on);}
- private void settings(){if(busy){Toast.makeText(this,t("Finish the current task first","أنهِ العملية الحالية أولاً"),Toast.LENGTH_SHORT).show();return;}
- new AlertDialog.Builder(this).setTitle(t("Settings","الإعدادات")).setItems(new String[]{t("Language · English","اللغة · العربية"),turbo?t("Download mode · Fast","وضع التحميل · سريع"):t("Download mode · Balanced","وضع التحميل · متوازن"),t("Appearance","المظهر"),clipboardEnabled?t("Clipboard suggestions · on","اقتراحات الحافظة · مفعلة"):t("Clipboard suggestions · off","اقتراحات الحافظة · معطلة"),"VideoGrab Premium",t("Save folder","مجلد الحفظ"),t("Privacy & diagnostics","الخصوصية والتشخيص"),t("Check for updates","البحث عن تحديث"),t("About VideoGrab","عن VideoGrab")},(d,i)->{if(i==0)new AlertDialog.Builder(this).setTitle(t("Choose language","اختر اللغة")).setSingleChoiceItems(new String[]{"English","العربية"},ar?1:0,(dlg,n)->{ar=n==1;getPreferences(0).edit().putBoolean("ar",ar).apply();if(premium!=null){premium.close();premium=null;}dlg.dismiss();build();}).setNegativeButton(t("Close","إغلاق"),null).show();else if(i==1){turbo=!turbo;getPreferences(0).edit().putBoolean("turbo",turbo).apply();build();}else if(i==2)new AlertDialog.Builder(this).setTitle(t("Appearance","المظهر")).setItems(new String[]{t("Dark","داكن"),t("Light","فاتح"),t("System","تلقائي")},(dd,w)->{getPreferences(0).edit().putString("theme",new String[]{"dark","light","system"}[w]).apply();build();}).show();else if(i==3){clipboardEnabled=!clipboardEnabled;getPreferences(0).edit().putBoolean("clipboard",clipboardEnabled).apply();}else if(i==4)premium();else if(i==5)chooseFolder();else if(i==6)diagnostics();else if(i==7){UpdateCenter.open(this,ar);}else new AlertDialog.Builder(this).setTitle("VideoGrab 3.5.0").setMessage(t("Download only authorized content. Files are saved in Downloads/VideoGrab. Test ads only.","حمّل فقط المحتوى المصرح به. تحفظ الملفات في Downloads/VideoGrab. الإعلانات تجريبية فقط.")).setPositiveButton(t("OK","حسناً"),null).show();}).setNegativeButton(t("Close","إغلاق"),null).show();
+ private void settings(){
+  if(busy){
+   Toast.makeText(this,t("Finish the current task first","أنهِ العملية الحالية أولاً"),Toast.LENGTH_SHORT).show();
+   return;
+  }
+  String[] options={
+          t("Language · English","اللغة · العربية"),
+          turbo?t("Download mode · Fast","وضع التحميل · سريع")
+                  :t("Download mode · Balanced","وضع التحميل · متوازن"),
+          t("Appearance","المظهر"),
+          clipboardEnabled?t("Clipboard suggestions · on","اقتراحات الحافظة · مفعلة")
+                  :t("Clipboard suggestions · off","اقتراحات الحافظة · معطلة"),
+          "VideoGrab Premium",
+          t("Save folder","مجلد الحفظ"),
+          t("Privacy & diagnostics","الخصوصية والتشخيص"),
+          t("Check for updates","البحث عن تحديث"),
+          t("About VideoGrab","عن VideoGrab")
+  };
+  new AlertDialog.Builder(this).setTitle(t("Settings","الإعدادات"))
+          .setItems(options,(dialog,index)->{
+           switch(index){
+            case 0:
+             new AlertDialog.Builder(this).setTitle(t("Choose language","اختر اللغة"))
+                     .setSingleChoiceItems(new String[]{"English","العربية"},ar?1:0,(choice,n)->{
+                      ar=n==1;
+                      getPreferences(0).edit().putBoolean("ar",ar).apply();
+                      if(premium!=null){premium.close();premium=null;}
+                      choice.dismiss();
+                      build();
+                     }).setNegativeButton(t("Close","إغلاق"),null).show();
+             break;
+            case 1:
+             turbo=!turbo;
+             getPreferences(0).edit().putBoolean("turbo",turbo).apply();
+             build();
+             break;
+            case 2:
+             new AlertDialog.Builder(this).setTitle(t("Appearance","المظهر"))
+                     .setItems(new String[]{t("Dark","داكن"),t("Light","فاتح"),t("System","تلقائي")},(d,w)->{
+                      getPreferences(0).edit().putString("theme",
+                              new String[]{"dark","light","system"}[w]).apply();
+                      build();
+                     }).show();
+             break;
+            case 3:
+             clipboardEnabled=!clipboardEnabled;
+             getPreferences(0).edit().putBoolean("clipboard",clipboardEnabled).apply();
+             break;
+            case 4: premium(); break;
+            case 5: chooseFolder(); break;
+            case 6: diagnostics(); break;
+            case 7: UpdateCenter.open(this,ar); break;
+            default:
+             new AlertDialog.Builder(this).setTitle("VideoGrab 3.7.0")
+                     .setMessage(t("Download only authorized content. Downloads are organized by source.",
+                             "حمّل فقط المحتوى المصرح به. يتم تنظيم التنزيلات حسب المصدر."))
+                     .setPositiveButton(t("OK","حسناً"),null).show();
+           }
+          }).setNegativeButton(t("Close","إغلاق"),null).show();
  }
  private void batchDialog(){
   if(busy)return;
@@ -170,6 +228,11 @@ public class MainActivity extends ComponentActivity {
   queueCard=card();add(queueCard,label(t("Download manager","مدير التحميلات"),20,WHITE,true),0);add(queueCard,label(t("Control parallel jobs and speed · resume where supported","تحكم في عدد التحميلات والسرعة · الاستكمال حسب المصدر"),12,MUTED,false),6);SwitchCompat wifi=new SwitchCompat(this);wifi.setShowText(false);wifi.setText(t("Wi-Fi only","التحميل عبر Wi-Fi فقط"));wifi.setTextColor(WHITE);wifi.setChecked(wifiOnly);wifi.setOnCheckedChangeListener((v,on)->{wifiOnly=on;getPreferences(0).edit().putBoolean("wifiOnly",on).apply();});add(queueCard,wifi,10);SwitchCompat battery=new SwitchCompat(this);battery.setShowText(false);battery.setText(t("Battery saver · one job","توفير البطارية · تحميل واحد"));battery.setTextColor(WHITE);battery.setChecked(getPreferences(0).getBoolean("batterySaver",false));battery.setOnCheckedChangeListener((v,on)->getPreferences(0).edit().putBoolean("batterySaver",on).apply());add(queueCard,battery,6);add(queueCard,button(t("Download limits","حدود التحميل"),INPUT,this::downloadLimits),8);LinearLayout queueActions=row();queueActions.addView(button(t("Pause all","إيقاف الكل"),CARD,()->{DownloadService.pauseAll(this);refreshQueue();}),new LinearLayout.LayoutParams(0,-2,1));queueActions.addView(button(t("Resume all","استكمال الكل"),ACC,()->{DownloadService.resumeAll(this);refreshQueue();}),new LinearLayout.LayoutParams(0,-2,1));add(queueCard,queueActions,8);queueItems=col();add(queueCard,queueItems,8);add(content,queueCard,12);toolsCard=card();add(toolsCard,label(t("Media tools","أدوات الوسائط"),20,WHITE,true),0);add(toolsCard,label(t("Edit, compress, convert or merge local videos of different sizes.","قص وضغط وتحويل ودمج الفيديوهات حتى لو اختلفت أبعادها."),14,MUTED,false),8);add(toolsCard,button(t("Select local video","اختيار فيديو من الجهاز"),ACC,()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,501);}),12);add(toolsCard,button(t("Timeline studio","استوديو تعديل الفيديو"),ACC,()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,505);}),8);add(toolsCard,button(t("Compress video","ضغط الفيديو"),CARD,()->pickExtra(0)),8);add(toolsCard,button(t("Convert to MP4 / MKV / MP3","تحويل إلى MP4 / MKV / MP3"),CARD,()->new AlertDialog.Builder(this).setTitle(t("Output format","صيغة الإخراج")).setItems(new String[]{"MP4","MKV","MP3"},(d,i)->pickExtra(i+1)).show()),8);add(toolsCard,button(t("Merge videos","دمج الفيديوهات"),CARD,()->pickExtra(4)),8);add(toolsCard,button(t("Rotate / video speed / GIF","تدوير / سرعة الفيديو / GIF"),INPUT,()->new AlertDialog.Builder(this).setTitle(t("Studio tools","أدوات الاستوديو")).setItems(new String[]{t("Rotate right 90°","تدوير يمين 90°"),t("Speed 2×","تسريع 2×"),t("Speed 0.5×","إبطاء 0.5×"),t("GIF (first 10 seconds)","GIF (أول 10 ثوانٍ)")},(dlg,i)->pickExtra(5+i)).show()),8);add(toolsCard,button(t("Engine & device check","فحص المحركات والجهاز"),INPUT,()->HealthCheck.open(this,ar)),8);add(content,toolsCard,12);history=card();add(content,history,12);add(history,label(t("Media library","مكتبة الوسائط"),20,WHITE,true),0);historyCount=label("",12,MUTED,false);add(history,historyCount,5);add(history,button(t("Open local video player","فتح مشغل فيديو محلي"),INPUT,()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,504);}),8);EditText historySearch=new EditText(this);historySearch.setSingleLine(true);historySearch.setTextColor(WHITE);historySearch.setHintTextColor(MUTED);historySearch.setHint(t("Search saved files…","ابحث في الملفات…"));historySearch.setBackground(shape(INPUT,12));historySearch.setPadding(dp(12),dp(9),dp(12),dp(9));add(history,historySearch,10);LinearLayout libraryControls=row();Spinner filterSpinner=new Spinner(this);filterSpinner.setBackground(shape(INPUT,12));filterSpinner.setPadding(dp(8),0,dp(8),0);filterSpinner.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{t("All media","كل الوسائط"),t("Videos","فيديوهات"),t("Audio","صوت"),t("Images","صور"),t("Subtitles","ترجمات"),"YouTube","Facebook","Instagram","TikTok",t("Local edits","ملفات محلية")}));filterSpinner.setSelection(libraryFilter);filterSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> parent){}public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){if(libraryFilter!=position){libraryFilter=position;getPreferences(0).edit().putInt("libraryFilter",position).apply();renderHistory();}}});libraryControls.addView(filterSpinner,new LinearLayout.LayoutParams(0,-2,1));Spinner sortSpinner=new Spinner(this);sortSpinner.setBackground(shape(INPUT,12));sortSpinner.setPadding(dp(8),0,dp(8),0);sortSpinner.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{t("Newest first","الأحدث أولاً"),t("Largest first","الأكبر حجماً"),t("Name A–Z","الاسم أ–ي")}));sortSpinner.setSelection(librarySort);sortSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> parent){}public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){if(librarySort!=position){librarySort=position;getPreferences(0).edit().putInt("librarySort",position).apply();renderHistory();}}});libraryControls.addView(sortSpinner,new LinearLayout.LayoutParams(0,-2,1));add(history,libraryControls,8);historyItems=col();add(history,historyItems,4);historySearch.setText(historyFilter);historySearch.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int count,int after){}public void onTextChanged(CharSequence s,int st,int before,int count){historyFilter=s.toString();renderHistory();}public void afterTextChanged(Editable e){}});renderHistory();
   link.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){String p=Platforms.detect(s.toString());platform.setText(t("Platform: ","المنصة: ")+(p.isEmpty()?"—":p));platform.setTextColor(p.isEmpty()?MUTED:0xff8ae9d0);;clearResult();analysisProgress.setVisibility(View.GONE);analysisStatus.setTextColor(MUTED);analysisStatus.setText(p.isEmpty()?t("Paste a video link to begin","الصق رابط الفيديو للبدء"):t("Platform detected · press Analyze link: ","تم التعرف على المنصة · اضغط تحليل الرابط: ")+p);}public void afterTextChanged(Editable e){}});
   link.setText(old);
+  LinearLayout libraryActions=row();
+  libraryActions.addView(button(t("Play visible","تشغيل الظاهر"),ACC,this::playVisibleLibrary),new LinearLayout.LayoutParams(0,-2,1));
+  libraryActions.addView(button(t("★ Favorites","★ المفضلة"),CARD,()->{libraryFavoritesOnly=!libraryFavoritesOnly;renderHistory();}),new LinearLayout.LayoutParams(0,-2,1));
+  libraryActions.addView(button(t("Clean missing","تنظيف المفقود"),INPUT,this::cleanMissingFiles),new LinearLayout.LayoutParams(0,-2,1));
+  add(history,libraryActions,8);
   LinearLayout nav=row();nav.setBackground(shape(CARD,18));tabs=new Button[]{button(t("⌂ Home","⌂ الرئيسية"),CARD,()->selectTab(0)),button(t("↓ Queue","↓ التحميل"),CARD,()->selectTab(1)),button(t("✂ Tools","✂ الأدوات"),CARD,()->selectTab(2)),button(t("▣ Files","▣ ملفاتي"),CARD,()->selectTab(3)),button("⚙",CARD,this::settings)};for(Button x:tabs){x.setTextSize(11);x.setPadding(dp(2),dp(8),dp(2),dp(8));nav.addView(x,new LinearLayout.LayoutParams(0,-2,1));}add(root,nav,8);queueFingerprint="";libraryFingerprint="";refreshQueue();selectTab(tab);
 
  }
@@ -303,12 +366,191 @@ public class MainActivity extends ComponentActivity {
   });
  }
  private void download(){
-  if(busy)return;String url=valid();if(url==null)return;if(!rights.isChecked()){rights.setError(t("Permission required","يلزم تأكيد الإذن"));return;}
-  if(!url.equals(analyzedUrl)||formatSelectors.isEmpty()){Toast.makeText(this,t("Press Analyze link first","اضغط تحليل الرابط أولاً"),Toast.LENGTH_SHORT).show();return;}final String sourceUrl=resolvedAnalysisUrl.isEmpty()?url:resolvedAnalysisUrl;int q=quality.getSelectedItemPosition();final String selector=formatSelectors.get(Math.max(0,q));final boolean fastMode=turbo;final String selectedName=String.valueOf(quality.getSelectedItem());final String title=videoTitle;long estimate=q>=0&&q<estimatedSizes.size()?estimatedSizes.get(q):0;long free=getFilesDir().getUsableSpace();if(estimate>0&&free<estimate*2+32L*1024*1024){new AlertDialog.Builder(this).setTitle(t("Low storage","المساحة غير كافية")).setMessage(t("Free space is below the estimated temporary and output size.","المساحة أقل من الحجم المتوقع للملفات المؤقتة والنهائية.")).setPositiveButton(t("OK","حسناً"),null).show();return;}final String key=MediaIdentity.key(canonicalKey.isEmpty()?url:canonicalKey,selector);JSONObject existing=findSaved(key);if(existing!=null){new AlertDialog.Builder(this).setTitle(t("Already downloaded","تم تحميله مسبقاً")).setMessage(t("This link and quality are in your library.","هذا الرابط والجودة موجودان في مكتبتك.")).setPositiveButton(t("Open file","فتح الملف"),(d,w)->launch(Uri.parse(existing.optString("uri")),existing.optString("type"),false)).setNeutralButton(t("Download again","تحميل مرة أخرى"),(d,w)->startDownload(sourceUrl,selector,selectedName,title,key,fastMode)).setNegativeButton(t("Cancel","إلغاء"),null).show();return;}startDownload(sourceUrl,selector,selectedName,title,key,fastMode);}
- private void startDownload(String url,String selector,String selectedName,String title,String key,boolean fastMode){if(busy)return;if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},502);Spinner schedule=schedulePicker(),captions=captionPicker();LinearLayout panel=col();panel.setPadding(dp(20),dp(8),dp(20),0);add(panel,schedule,0);add(panel,captions,8);add(panel,new AppCompatTextView(this){{setText(t("Scheduled downloads start when the app is open; a reminder appears when due.","التحميل المجدول يبدأ عند فتح التطبيق؛ يظهر تنبيه عند الموعد."));}},8);new AlertDialog.Builder(this).setTitle(t("Download options","خيارات التحميل")).setView(panel).setPositiveButton(t("Confirm","تأكيد"),(dlg,w)->{boolean accepted=DownloadService.enqueue(this,url,selector,title,selectedName,key,fastMode,ScheduleRules.time(System.currentTimeMillis(),delayMinutes(schedule.getSelectedItemPosition())),ScheduleRules.subtitleLanguage(captions.getSelectedItemPosition()));Toast.makeText(this,accepted?t("Added to download queue","تمت الإضافة إلى قائمة التحميل"):t("Already queued or unable to start. Check Downloads.","موجود في القائمة أو تعذر البدء. راجع التحميلات."),Toast.LENGTH_LONG).show();refreshQueue();selectTab(1);}).setNegativeButton(t("Cancel","إلغاء"),null).show();}
+  if(busy)return;
+  String url=valid();
+  if(url==null)return;
+  if(!rights.isChecked()){rights.setError(t("Permission required","يلزم تأكيد الإذن"));return;}
+  if(!url.equals(analyzedUrl)||formatSelectors.isEmpty()){
+   Toast.makeText(this,t("Press Analyze link first","اضغط تحليل الرابط أولاً"),Toast.LENGTH_SHORT).show();
+   return;
+  }
+  final String sourceUrl=resolvedAnalysisUrl.isEmpty()?url:resolvedAnalysisUrl;
+  int q=quality.getSelectedItemPosition();
+  final String selector=formatSelectors.get(Math.max(0,q));
+  final boolean fastMode=turbo;
+  final String selectedName=String.valueOf(quality.getSelectedItem());
+  final String title=videoTitle;
+  final long estimate=q>=0&&q<estimatedSizes.size()?estimatedSizes.get(q):0;
+  long free=getFilesDir().getUsableSpace();
+  if(estimate>0&&free<estimate*2+32L*1024*1024){
+   new AlertDialog.Builder(this).setTitle(t("Low storage","المساحة غير كافية"))
+           .setMessage(t("Free space is below the estimated temporary and output size.",
+                   "المساحة أقل من الحجم المتوقع للملفات المؤقتة والنهائية."))
+           .setPositiveButton(t("OK","حسناً"),null).show();
+   return;
+  }
+  final String key=MediaIdentity.key(canonicalKey.isEmpty()?url:canonicalKey,selector);
+  JSONObject existing=findSaved(key);
+  if(existing!=null){
+   new AlertDialog.Builder(this).setTitle(t("Already downloaded","تم تحميله مسبقاً"))
+           .setMessage(t("This link and quality are in your library.",
+                   "هذا الرابط والجودة موجودان في مكتبتك."))
+           .setPositiveButton(t("Open file","فتح الملف"),
+                   (d,w)->openLibraryItem(existing))
+           .setNeutralButton(t("Download again","تحميل مرة أخرى"),
+                   (d,w)->startDownload(sourceUrl,selector,selectedName,title,key,fastMode,estimate))
+           .setNegativeButton(t("Cancel","إلغاء"),null).show();
+   return;
+  }
+  startDownload(sourceUrl,selector,selectedName,title,key,fastMode,estimate);
+ }
+ private void startDownload(String url,String selector,String selectedName,String title,
+                            String key,boolean fastMode,long estimate){
+  if(busy)return;
+  if(android.os.Build.VERSION.SDK_INT>=33
+          &&checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+          !=android.content.pm.PackageManager.PERMISSION_GRANTED){
+   requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},502);
+  }
+  Spinner schedule=schedulePicker(),captions=captionPicker();
+  LinearLayout panel=col();
+  panel.setPadding(dp(20),dp(8),dp(20),0);
+  int rate=getPreferences(0).getInt("rateKB",0);
+  long seconds=DownloadScreenModel.estimatedSeconds(estimate,rate);
+  String estimateText=estimate>0
+          ?t("Estimated size: ","الحجم المتوقع: ")+sizeLabel(estimate)
+          :t("Estimated size unavailable","الحجم المتوقع غير متاح");
+  estimateText+=seconds>0
+          ?" · ~"+Math.max(1,(seconds+59)/60)+" "+t("min","دقيقة")
+          :" · "+t("time depends on connection","الوقت حسب سرعة الاتصال");
+  add(panel,label(estimateText,13,0xff8ae9d0,true),0);
+  add(panel,schedule,10);
+  add(panel,captions,8);
+  add(panel,new AppCompatTextView(this){{
+   setText(t("Scheduled downloads start when the app is open; a reminder appears when due.",
+           "التحميل المجدول يبدأ عند فتح التطبيق؛ يظهر تنبيه عند الموعد."));
+  }},8);
+  new AlertDialog.Builder(this).setTitle(t("Download options","خيارات التحميل"))
+          .setView(panel)
+          .setPositiveButton(t("Confirm","تأكيد"),(dlg,w)->{
+           boolean accepted=DownloadService.enqueue(this,url,selector,title,selectedName,key,
+                   fastMode,ScheduleRules.time(System.currentTimeMillis(),
+                           delayMinutes(schedule.getSelectedItemPosition())),
+                   ScheduleRules.subtitleLanguage(captions.getSelectedItemPosition()));
+           Toast.makeText(this,accepted?t("Added to download queue","تمت الإضافة إلى قائمة التحميل")
+                   :t("Already queued or unable to start. Check Downloads.",
+                           "موجود في القائمة أو تعذر البدء. راجع التحميلات."),
+                   Toast.LENGTH_LONG).show();
+           refreshQueue();
+           selectTab(1);
+          })
+          .setNegativeButton(t("Cancel","إلغاء"),null).show();
+ }
  private void selectTab(int n){tab=n;if(heroCard==null||queueCard==null)return;heroCard.setVisibility(n==0?View.VISIBLE:View.GONE);sourceCard.setVisibility(n==0&&analyzedUrl.isEmpty()?View.VISIBLE:View.GONE);optionsCard.setVisibility(n==0&&!analyzedUrl.isEmpty()?View.VISIBLE:View.GONE);queueCard.setVisibility(n==1?View.VISIBLE:View.GONE);toolsCard.setVisibility(n==2?View.VISIBLE:View.GONE);history.setVisibility(n==3?View.VISIBLE:View.GONE);if(tabs!=null)for(int i=0;i<4;i++)tabs[i].setTextColor(i==n?0xff8ae9d0:WHITE);page.scrollTo(0,0);}
  private String jobState(String s){switch(s){case "scheduled":return t("Scheduled","مجدول");case "queued":return t("Queued","في الانتظار");case "running":return t("Downloading","جارٍ التحميل");case "waiting":return t("Waiting for Wi-Fi","في انتظار Wi-Fi");case "waiting_network":return t("Waiting for internet · auto resume","في انتظار الإنترنت · استكمال تلقائي");case "retry_wait":return t("Retrying automatically","إعادة المحاولة تلقائياً");case "paused":return t("Paused","متوقف");case "stopping":return t("Stopping","جارٍ الإيقاف");case "done":return t("Saved","تم الحفظ");case "failed":return t("Failed","فشل");default:return t("Canceled","ملغي");}}
- private void refreshQueue(){if(queueItems==null)return;JSONArray jobs=DownloadService.snapshot(this);JSONArray saved=LibraryStore.read(this);String lib=saved.toString();if(!lib.equals(libraryFingerprint)){libraryFingerprint=lib;records=saved;renderHistory();}int running=0;long bytes=0;for(int i=0;i<saved.length();i++){JSONObject x=saved.optJSONObject(i);if(x!=null)bytes+=x.optLong("bytes");}for(int i=0;i<jobs.length();i++){JSONObject j=jobs.optJSONObject(i);if(j!=null&&(j.optString("state").equals("running")||j.optString("state").equals("queued")||j.optString("state").equals("waiting")||j.optString("state").equals("waiting_network")||j.optString("state").equals("retry_wait")))running++;}dashboard.setText(saved.length()+" "+t("files","ملفات")+"  •  "+running+" "+t("active","نشط")+"  •  "+(bytes>0?sizeLabel(bytes):"0 KB"));String fingerprint=jobs.toString();if(fingerprint.equals(queueFingerprint))return;queueFingerprint=fingerprint;queueItems.removeAllViews();if(jobs.length()==0)add(queueItems,label(t("No downloads yet","لا توجد تحميلات"),14,MUTED,false),6);for(int i=jobs.length()-1;i>=0;i--){JSONObject j=jobs.optJSONObject(i);if(j==null)continue;String id=j.optString("id"),s=j.optString("state");LinearLayout tile=card();TextView title=label(j.optString("title"),15,WHITE,true);title.setMaxLines(2);add(tile,title,0);add(tile,label(Platforms.detect(j.optString("url"))+" • "+j.optString("quality"),12,MUTED,false),5);ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgress(j.optInt("pct"));add(tile,bar,8);if(s.equals("scheduled"))add(tile,label(java.text.DateFormat.getDateTimeInstance().format(new Date(j.optLong("scheduledAt")))+" · "+t("Open app when due","افتح التطبيق عند الموعد"),12,MUTED,false),6);String eta=j.optLong("eta",-1)>=0?" · "+j.optLong("eta")+"s":"";add(tile,label(jobState(s)+" · "+j.optInt("pct")+"% "+j.optString("speed")+eta,13,0xff8ae9d0,false),6);if(!j.optString("detail").isEmpty())add(tile,label(j.optString("detail"),12,MUTED,false),6);LinearLayout r=row();if(s.equals("paused")||s.equals("failed")||s.equals("waiting")||s.equals("scheduled"))r.addView(button(t("Resume / retry","استكمال / إعادة"),ACC,()->{DownloadService.command(this,id,"resume");refreshQueue();}),new LinearLayout.LayoutParams(0,-2,1));if(s.equals("running")||s.equals("queued")||s.equals("waiting")||s.equals("waiting_network")||s.equals("retry_wait"))r.addView(button(t("Pause","إيقاف"),CARD,()->{DownloadService.command(this,id,"pause");refreshQueue();}),new LinearLayout.LayoutParams(0,-2,1));if(s.equals("done")||s.equals("canceled")||s.equals("failed"))r.addView(button(t("Remove","إزالة"),CARD,()->{DownloadService.command(this,id,"remove");refreshQueue();}),new LinearLayout.LayoutParams(0,-2,1));else r.addView(button(t("Cancel","إلغاء"),CARD,()->new AlertDialog.Builder(this).setTitle(t("Cancel and discard partial file?","إلغاء وحذف الجزء غير المكتمل؟")).setPositiveButton(t("Cancel download","إلغاء التحميل"),(d,w)->{DownloadService.command(this,id,"cancel");refreshQueue();}).setNegativeButton(t("Keep","احتفاظ"),null).show()),new LinearLayout.LayoutParams(0,-2,1));add(tile,r,8);add(queueItems,tile,8);}}
+ private void refreshQueue(){
+  if(queueItems==null)return;
+  JSONArray jobs=DownloadService.snapshot(this);
+  JSONArray saved=LibraryStore.read(this);
+  String lib=saved.toString();
+  if(!lib.equals(libraryFingerprint)){
+   libraryFingerprint=lib;
+   records=saved;
+   renderHistory();
+  }
+  DownloadScreenModel.Summary summary=DownloadScreenModel.summarize(jobs);
+  long bytes=0;
+  for(int i=0;i<saved.length();i++){
+   JSONObject item=saved.optJSONObject(i);
+   if(item!=null)bytes+=item.optLong("bytes");
+  }
+  dashboard.setText(saved.length()+" "+t("files","ملفات")+"  •  "
+          +summary.active+" "+t("active","نشط")+"  •  "
+          +(bytes>0?sizeLabel(bytes):"0 KB"));
+  if(tabs!=null&&tabs.length>1){
+   String queueLabel=t("↓ Queue","↓ التحميل");
+   tabs[1].setText(summary.total()>0?queueLabel+" ("+summary.total()+")":queueLabel);
+  }
+  String fingerprint=jobs.toString()+"|"+ar;
+  if(fingerprint.equals(queueFingerprint))return;
+  queueFingerprint=fingerprint;
+  queueItems.removeAllViews();
+  if(summary.total()==0){
+   add(queueItems,label(t("No active downloads","لا توجد تحميلات نشطة"),14,MUTED,false),6);
+   return;
+  }
+  for(int section=DownloadScreenModel.ACTIVE;section<=DownloadScreenModel.ATTENTION;section++){
+   int count=section==DownloadScreenModel.ACTIVE?summary.active
+           :section==DownloadScreenModel.PAUSED?summary.paused:summary.attention;
+   if(count==0)continue;
+   String heading=section==DownloadScreenModel.ACTIVE?t("Active","نشط")
+           :section==DownloadScreenModel.PAUSED?t("Paused & scheduled","متوقف ومجدول")
+           :t("Needs attention","يحتاج متابعة");
+   add(queueItems,label(heading+" · "+count,14,section==DownloadScreenModel.ATTENTION
+           ?0xffffb4ab:0xff8ae9d0,true),10);
+   for(int i=jobs.length()-1;i>=0;i--){
+    JSONObject job=jobs.optJSONObject(i);
+    if(job==null)continue;
+    String id=job.optString("id"),state=job.optString("state");
+    if(DownloadScreenModel.section(state)!=section)continue;
+    LinearLayout tile=card();
+    TextView title=label(job.optString("title"),15,WHITE,true);
+    title.setMaxLines(2);
+    add(tile,title,0);
+    add(tile,label(Platforms.detect(job.optString("url"))+" • "
+            +job.optString("quality"),12,MUTED,false),5);
+    ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+    bar.setMax(100);
+    bar.setProgress(job.optInt("pct"));
+    add(tile,bar,8);
+    if(state.equals("scheduled")){
+     add(tile,label(java.text.DateFormat.getDateTimeInstance()
+             .format(new Date(job.optLong("scheduledAt")))+" · "
+             +t("Open app when due","افتح التطبيق عند الموعد"),12,MUTED,false),6);
+    }
+    String eta=job.optLong("eta",-1)>=0?" · "+job.optLong("eta")+"s":"";
+    add(tile,label(jobState(state)+" · "+job.optInt("pct")+"% "
+            +job.optString("speed")+eta,13,0xff8ae9d0,false),6);
+    if(!job.optString("detail").isEmpty()){
+     add(tile,label(job.optString("detail"),12,MUTED,false),6);
+    }
+    LinearLayout actions=row();
+    if(state.equals("paused")||state.equals("failed")
+            ||state.equals("waiting")||state.equals("scheduled")){
+     actions.addView(button(t("Resume / retry","استكمال / إعادة"),ACC,()->{
+      DownloadService.command(this,id,"resume");
+      refreshQueue();
+     }),new LinearLayout.LayoutParams(0,-2,1));
+    }
+    if(state.equals("running")||state.equals("queued")||state.equals("waiting")
+            ||state.equals("waiting_network")||state.equals("retry_wait")){
+     actions.addView(button(t("Pause","إيقاف"),CARD,()->{
+      DownloadService.command(this,id,"pause");
+      refreshQueue();
+     }),new LinearLayout.LayoutParams(0,-2,1));
+    }
+    if(state.equals("canceled")||state.equals("failed")){
+     actions.addView(button(t("Remove","إزالة"),CARD,()->{
+      DownloadService.command(this,id,"remove");
+      refreshQueue();
+     }),new LinearLayout.LayoutParams(0,-2,1));
+    }else{
+     actions.addView(button(t("Cancel","إلغاء"),CARD,()->
+             new AlertDialog.Builder(this)
+                     .setTitle(t("Cancel and discard partial file?",
+                             "إلغاء وحذف الجزء غير المكتمل؟"))
+                     .setPositiveButton(t("Cancel download","إلغاء التحميل"),(d,w)->{
+                      DownloadService.command(this,id,"cancel");
+                      refreshQueue();
+                     })
+                     .setNegativeButton(t("Keep","احتفاظ"),null).show()),
+             new LinearLayout.LayoutParams(0,-2,1));
+    }
+    add(tile,actions,8);
+    add(queueItems,tile,8);
+   }
+  }
+ }
  private final Runnable queueTick=new Runnable(){public void run(){if(!destroyed&&!isFinishing()){DownloadService.activateDue(MainActivity.this);refreshQueue();ui.postDelayed(this,1200);}}};
  @Override protected void onResume(){super.onResume();DownloadService.ensureRunning(this);ui.removeCallbacks(queueTick);ui.post(queueTick);}
  @Override protected void onPause(){ui.removeCallbacks(queueTick);super.onPause();}
@@ -316,29 +558,31 @@ public class MainActivity extends ComponentActivity {
  private boolean exists(Uri uri){try(android.os.ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(uri,"r")){return fd!=null;}catch(Exception e){return false;}}
  private JSONObject findSaved(String key){for(int i=records.length()-1;i>=0;i--){JSONObject item=records.optJSONObject(i);if(item!=null&&key.equals(item.optString("key"))&&exists(Uri.parse(item.optString("uri"))))return item;}return null;}
  private void persistHistory(){records=LibraryStore.read(this);renderHistory();}
+ private void toggleFavorite(JSONObject item){String uri=item.optString("uri");boolean favorite=!LibraryCatalog.favorite(item);LibraryStore.setFavorite(this,uri,favorite);persistHistory();}
+ private void cleanMissingFiles(){
+  Toast.makeText(this,t("Checking saved files…","جارٍ فحص الملفات…"),Toast.LENGTH_SHORT).show();
+  worker.execute(()->{
+   int removed=LibraryStore.cleanMissing(this);
+   runOnUiThread(()->{
+    persistHistory();
+    Toast.makeText(this,removed+" "+t("missing entries removed","سجل مفقود تم حذفه"),
+            Toast.LENGTH_SHORT).show();
+   });
+  });
+ }
+ private ArrayList<JSONObject> visibleLibraryItems(){return LibraryCatalog.select(records,libraryFilter,historyFilter,libraryFavoritesOnly,librarySort);}
+ private void playVisibleLibrary(){ArrayList<JSONObject> playable=new ArrayList<>();for(JSONObject item:visibleLibraryItems())if(LibraryCatalog.playable(item))playable.add(item);if(playable.isEmpty()){Toast.makeText(this,t("No playable files in this view","لا توجد ملفات قابلة للتشغيل هنا"),Toast.LENGTH_SHORT).show();return;}LibraryPlayer.open(this,playable,ar,this::persistHistory);}
+ private void openLibraryItem(JSONObject item){if(LibraryCatalog.playable(item))LibraryPlayer.open(this,Collections.singletonList(item),ar,this::persistHistory);else launch(Uri.parse(item.optString("uri")),item.optString("type"),false);}
  private void removeRecord(JSONObject item,boolean deleteFile){if(deleteFile){Uri uri=Uri.parse(item.optString("uri"));try{int n=getContentResolver().delete(uri,null,null);if(n==0&&exists(uri))throw new IOException("Delete failed");}catch(Exception e){Toast.makeText(this,t("Cannot delete this file","تعذر حذف الملف"),Toast.LENGTH_SHORT).show();return;}}LibraryStore.remove(this,item.optString("uri"));persistHistory();}
  private void fileMenu(JSONObject item){String type=item.optString("type");boolean video=type.startsWith("video/");String[] options=video?new String[]{t("Open in timeline studio","فتح في استوديو التعديل"),t("Quick media tools","أدوات سريعة"),t("Remove from history only","إزالة من السجل فقط"),t("Delete saved file","حذف الملف المحفوظ")}:new String[]{t("Remove from history only","إزالة من السجل فقط"),t("Delete saved file","حذف الملف المحفوظ")};new AlertDialog.Builder(this).setTitle(item.optString("title",item.optString("name"))).setItems(options,(dialog,choice)->{int action=video?choice:choice+2;Uri uri=Uri.parse(item.optString("uri"));if(video&&action==0)TimelineStudio.open(this,uri,ar,this::refreshQueue);else if(video&&action==1)LocalTools.edit(this,uri,item.optString("title",item.optString("name")),ar,this::refreshQueue);else if(action==2)removeRecord(item,false);else new AlertDialog.Builder(this).setTitle(t("Delete file?","حذف الملف؟")).setMessage(t("This removes the file from your device.","سيتم حذف الملف من جهازك.")).setPositiveButton(t("Delete","حذف"),(d,w)->removeRecord(item,true)).setNegativeButton(t("Cancel","إلغاء"),null).show();}).setNegativeButton(t("Close","إغلاق"),null).show();}
- private boolean matchesLibraryFilter(JSONObject item,int filter){String type=item.optString("type").toLowerCase(Locale.ROOT),source=item.optString("source");switch(filter){case 1:return type.startsWith("video/");case 2:return type.startsWith("audio/");case 3:return type.startsWith("image/");case 4:return type.contains("vtt")||type.contains("subrip")||type.startsWith("text/");case 5:return source.equalsIgnoreCase("YouTube");case 6:return source.equalsIgnoreCase("Facebook");case 7:return source.equalsIgnoreCase("Instagram");case 8:return source.equalsIgnoreCase("TikTok");case 9:return source.equalsIgnoreCase("Local");default:return true;}}
  private void bindLibraryThumbnail(ImageView image,Uri uri,String type,long generation){String key=uri.toString();image.setTag(key);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setBackground(shape(INPUT,12));if(type.startsWith("audio/")){image.setImageResource(android.R.drawable.ic_media_ff);return;}if(type.startsWith("text/")||type.contains("subrip")){image.setImageResource(android.R.drawable.ic_menu_info_details);return;}if(type.startsWith("image/"))image.setImageResource(android.R.drawable.ic_menu_gallery);else image.setImageResource(android.R.drawable.ic_media_play);if(!type.startsWith("video/")&&!type.startsWith("image/"))return;android.graphics.Bitmap cached=libraryThumbCache.get(key);if(cached!=null){image.setImageBitmap(cached);return;}libraryArtworkWorker.execute(()->{android.graphics.Bitmap bitmap=null;try{bitmap=getContentResolver().loadThumbnail(uri,new android.util.Size(320,180),null);}catch(Exception ignored){}if(bitmap!=null)libraryThumbCache.put(key,bitmap);android.graphics.Bitmap result=bitmap;runOnUiThread(()->{if(!destroyed&&generation==libraryRenderGeneration&&key.equals(image.getTag())&&result!=null){image.clearColorFilter();image.setImageBitmap(result);}});});}
  private void renderHistory(){
   if(historyItems==null||historyCount==null)return;
   long generation=++libraryRenderGeneration;
   historyItems.removeAllViews();
   String search=historyFilter.trim().toLowerCase(Locale.ROOT);
-  ArrayList<JSONObject> items=new ArrayList<>();
-  for(int i=0;i<records.length();i++){
-   JSONObject item=records.optJSONObject(i);
-   if(item==null||!matchesLibraryFilter(item,libraryFilter))continue;
-   String name=item.optString("name"),title=item.optString("title",name);
-   String source=item.optString("source"),qualityName=item.optString("quality");
-   String haystack=(name+" "+title+" "+source+" "+qualityName).toLowerCase(Locale.ROOT);
-   if(!search.isEmpty()&&!haystack.contains(search))continue;
-   items.add(item);
-  }
-  if(librarySort==1)items.sort((a,b)->Long.compare(b.optLong("bytes"),a.optLong("bytes")));
-  else if(librarySort==2)items.sort((a,b)->a.optString("title",a.optString("name"))
-          .compareToIgnoreCase(b.optString("title",b.optString("name"))));
-  else items.sort((a,b)->Long.compare(b.optLong("time"),a.optLong("time")));
+  ArrayList<JSONObject> items=LibraryCatalog.select(
+          records,libraryFilter,search,libraryFavoritesOnly,librarySort);
 
   int total=items.size(),shown=0;
   int columns=Math.max(2,Math.min(3,getResources().getDisplayMetrics().widthPixels/Math.max(1,dp(190))));
@@ -349,6 +593,7 @@ public class MainActivity extends ComponentActivity {
    if(shown>=60)break;
    String name=item.optString("name"),type=item.optString("type");
    String title=item.optString("title",name),source=item.optString("source");
+   if(LibraryCatalog.favorite(item))title="★ "+title;
    String qualityName=item.optString("quality"),rawUri=item.optString("uri");
    if(rawUri.isEmpty())continue;
    Uri uri=Uri.parse(rawUri);
@@ -383,17 +628,28 @@ public class MainActivity extends ComponentActivity {
    TextView titleView=label(title,14,WHITE,true);
    titleView.setMaxLines(2);
    titleView.setMinHeight(dp(38));
-   titleView.setOnClickListener(v->launch(uri,type,false));
+   titleView.setOnClickListener(v->openLibraryItem(item));
    add(tile,titleView,8);
 
    ArrayList<String> tags=new ArrayList<>();
    if(!source.isEmpty())tags.add(source);
+   String folder=item.optString("folder");
+   if(!folder.isEmpty()&&!folder.equalsIgnoreCase(source))tags.add(folder);
    if(!qualityName.isEmpty())tags.add(qualityName);
    String bytes=sizeLabel(item.optLong("bytes",0));
    if(!bytes.isEmpty())tags.add(bytes);
    TextView meta=label(String.join(" · ",tags),11,MUTED,false);
    meta.setMaxLines(2);
    add(tile,meta,4);
+
+   int positionMs=item.optInt("positionMs",0),durationMs=item.optInt("durationMs",0);
+   if(durationMs>0&&positionMs>0){
+    ProgressBar watched=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+    watched.setMax(durationMs);
+    watched.setProgress(Math.min(positionMs,durationMs));
+    add(tile,watched,4);
+    add(tile,label(t("Continue watching","متابعة المشاهدة"),10,0xff8ae9d0,true),2);
+   }
 
    long timestamp=item.optLong("time",0);
    if(timestamp>0){
@@ -403,20 +659,22 @@ public class MainActivity extends ComponentActivity {
    }
 
    LinearLayout actions=row();
-   Button open=button("▶",ACC,()->launch(uri,type,false));
+   Button open=button("▶",ACC,()->openLibraryItem(item));
    open.setContentDescription(t("Open","تشغيل"));
+   Button favorite=button(LibraryCatalog.favorite(item)?"★":"☆",CARD,()->toggleFavorite(item));
+   favorite.setContentDescription(t("Favorite","المفضلة"));
    Button share=button("↗",CARD,()->launch(uri,type,true));
    share.setContentDescription(t("Share","مشاركة"));
    Button more=button("⋮",CARD,()->fileMenu(item));
    more.setContentDescription(t("More actions","المزيد"));
-   for(Button action:new Button[]{open,share,more}){
+   for(Button action:new Button[]{open,favorite,share,more}){
     LinearLayout.LayoutParams actionParams=new LinearLayout.LayoutParams(0,dp(38),1);
     actionParams.leftMargin=dp(2);
     actionParams.rightMargin=dp(2);
     actions.addView(action,actionParams);
    }
    add(tile,actions,8);
-   tile.setOnClickListener(v->launch(uri,type,false));
+   tile.setOnClickListener(v->openLibraryItem(item));
 
    LinearLayout.LayoutParams tileParams=new LinearLayout.LayoutParams(0,-2,1);
    if(shown%columns!=0)tileParams.leftMargin=dp(6);
