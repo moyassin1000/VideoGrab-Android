@@ -14,4 +14,11 @@ public class LibraryStoreTest {
         assertEquals("text/vtt", LibraryStore.mime("captions.vtt"));
         assertEquals("application/x-subrip", LibraryStore.mime("captions.srt"));
     }
+
+    @Test
+    public void sanitizesSourceFolders() {
+        assertEquals("YouTube", LibraryStore.safeFolder("YouTube"));
+        assertEquals("X _ Twitter", LibraryStore.safeFolder("X / Twitter"));
+        assertEquals("", LibraryStore.safeFolder(".."));
+    }
 }

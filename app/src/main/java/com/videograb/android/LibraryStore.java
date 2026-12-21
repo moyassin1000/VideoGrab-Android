@@ -65,6 +65,73 @@ final class LibraryStore {
         prefs(context).edit().putString(RECORDS_KEY, records.toString()).apply();
     }
 
+    static synchronized void setFavorite(Context context, String uri, boolean favorite) {
+        JSONArray records = read(context);
+        for (int i = 0; i < records.length(); i++) {
+            JSONObject item = records.optJSONObject(i);
+            if (item == null || !uri.equals(item.optString("uri"))) continue;
+            try {
+                item.put("favorite", favorite);
+            } catch (Exception ignored) {
+                return;
+            }
+        }
+        prefs(context).edit().putString(RECORDS_KEY, records.toString()).apply();
+    }
+
+    static synchronized void updatePlayback(
+            Context context, String uri, int positionMs, int durationMs) {
+        JSONArray records = read(context);
+        for (int i = 0; i < records.length(); i++) {
+            JSONObject item = records.optJSONObject(i);
+            if (item == null || !uri.equals(item.optString("uri"))) continue;
+            try {
+                boolean complete = durationMs > 0 && positionMs >= durationMs - 1000;
+                item.put("positionMs", complete ? 0 : Math.max(0, positionMs));
+                item.put("durationMs", Math.max(0, durationMs));
+                item.put("lastPlayed", System.currentTimeMillis());
+            } catch (Exception ignored) {
+                return;
+            }
+        }
+        prefs(context).edit().putString(RECORDS_KEY, records.toString()).apply();
+    }
+
+    static synchronized int cleanMissing(Context context) {
+        JSONArray records = read(context);
+        int removed = 0;
+        for (int i = records.length() - 1; i >= 0; i--) {
+            JSONObject item = records.optJSONObject(i);
+            if (item == null || !exists(context, item.optString("uri"))) {
+                records.remove(i);
+                removed++;
+            }
+        }
+        if (removed > 0) {
+            prefs(context).edit().putString(RECORDS_KEY, records.toString()).apply();
+        }
+        return removed;
+    }
+
+    private static boolean exists(Context context, String rawUri) {
+        if (rawUri == null || rawUri.isEmpty()) return false;
+        try (android.os.ParcelFileDescriptor descriptor =
+                     context.getContentResolver().openFileDescriptor(Uri.parse(rawUri), "r")) {
+            return descriptor != null;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    static String safeFolder(String value) {
+        String folder = value == null ? "" : value.trim();
+        folder = folder.replaceAll("[^\\p{L}\\p{N}._ -]", "_")
+                .replaceAll("\\s+", " ").trim();
+        if (folder.equals(".") || folder.equals("..")) folder = "";
+        if (folder.length() > 40) folder = folder.substring(0, 40).trim();
+        return folder;
+    }
+
     static String mime(String name) {
         int dot = name == null ? -1 : name.lastIndexOf('.');
         String extension = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(Locale.ROOT);
@@ -93,12 +160,18 @@ final class LibraryStore {
     }
 
     static Uri save(Context context, File source, String name, Stop stop) throws Exception {
+        return save(context, source, name, "", stop);
+    }
+
+    static Uri save(Context context, File source, String name, String subfolder, Stop stop)
+            throws Exception {
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
         values.put(MediaStore.MediaColumns.MIME_TYPE, mime(name));
-        values.put(
-                MediaStore.MediaColumns.RELATIVE_PATH,
-                "Download/" + prefs(context).getString("saveFolder", DEFAULT_FOLDER));
+        String path = "Download/" + prefs(context).getString("saveFolder", DEFAULT_FOLDER);
+        String safeSubfolder = safeFolder(subfolder);
+        if (!safeSubfolder.isEmpty()) path += "/" + safeSubfolder;
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, path);
         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
 
         Uri uri = context.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
