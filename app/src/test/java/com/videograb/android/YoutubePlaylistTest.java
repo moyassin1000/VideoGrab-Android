@@ -30,7 +30,7 @@ public class YoutubePlaylistTest {
                 "", false, 1));
         assertNull(YoutubePlaylist.item("dQw4w9WgXcQ", "", "", "Live",
                 "public", true, 1));
-        assertNull(YoutubePlaylist.item("not-a-video", "", "", "Invalid",
+        assertNull(YoutubePlaylist.item("not-a-video!", "", "", "Invalid",
                 "public", false, 1));
     }
 }
