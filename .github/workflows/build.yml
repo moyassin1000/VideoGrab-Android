@@ -3,7 +3,6 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      - '.github/workflows/build.yml'
       - 'ci/create_delta_preview.py'
       - 'ci/DELIVERY.md'
       - 'docs/FEATURE_AUDIT.md'
@@ -235,8 +234,8 @@ jobs:
           fi
           python3 ci/create_delta_preview.py --base "$BASE" --target dist/VideoGrab-3.5.0.apk --output dist/VideoGrab-3.5.0-update-preview.gz --metadata dist/VideoGrab-3.5.0-update-preview.json --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt"
           echo "Delta preview generated. The metadata records whether the installed and target APK certificates match."
-      - name: Publish permanently signed APK and AAB
-        if: env.VG_EXPECTED_CERT != ''
+      - name: Publish separate APK and AAB release downloads
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -249,18 +248,21 @@ jobs:
             cp app/build/outputs/bundle/release/app-release.aab dist/VideoGrab-3.5.0-unsigned.aab
             note="Debug APK and unsigned release AAB."
           fi
-          test -n "$VG_EXPECTED_CERT"
-          for apk in dist/*.apk; do
-            actual=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-            [ "$actual" = "$VG_EXPECTED_CERT" ] || { echo "::error::APK fingerprint mismatch: $apk"; exit 1; }
-          done
-          jarsigner -verify dist/VideoGrab-3.5.0.aab
-          aab_cert=$(keytool -printcert -jarfile dist/VideoGrab-3.5.0.aab | awk '/SHA256:/{gsub(":","",$2); print tolower($2); exit}')
-          [ "$aab_cert" = "$VG_EXPECTED_CERT" ] || { echo "::error::AAB fingerprint mismatch"; exit 1; }
+          if [ -n "$VG_EXPECTED_CERT" ]; then
+            for apk in dist/*.apk; do
+              actual=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+              [ "$actual" = "$VG_EXPECTED_CERT" ] || { echo "::error::APK fingerprint mismatch: $apk"; exit 1; }
+            done
+            jarsigner -verify dist/VideoGrab-3.5.0.aab
+            aab_cert=$(keytool -printcert -jarfile dist/VideoGrab-3.5.0.aab | awk '/SHA256:/{gsub(":","",$2); print tolower($2); exit}')
+            [ "$aab_cert" = "$VG_EXPECTED_CERT" ] || { echo "::error::AAB fingerprint mismatch"; exit 1; }
+          fi
           tag="v3.5.0-build${GITHUB_RUN_NUMBER}"
-          python3 ci/update_manifest.py 3.5.0 25 "$tag" "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          if [ -n "$VG_EXPECTED_CERT" ]; then
+            python3 ci/update_manifest.py 3.5.0 25 "$tag" "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          fi
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "VideoGrab 3.5.0 test build" --notes "$note Permanent certificate SHA-256: $VG_EXPECTED_CERT. Per-ABI APKs and signed AAB; physical-device migration and delta installation pending."
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "VideoGrab 3.5.0 test build" --notes "$note Separate direct downloads are provided for the universal APK, per-ABI APKs, and AAB."
           fi
           for attempt in 1 2 3; do
             if gh release upload "$tag" dist/* --clobber; then exit 0; fi
