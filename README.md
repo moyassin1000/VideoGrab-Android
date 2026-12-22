@@ -140,3 +140,7 @@ Review the upstream licenses and distribution obligations before distributing bi
 - CI and emulator startup checks must pass before release.
 - Permanent production signing remains dependent on the owner's private keystore and GitHub Actions secrets. No signing key or credentials are added to source control.
 - Physical-device storage pressure and high-volume download stress tests still require representative Android devices.
+
+
+### Scope note
+- Backup and restore functionality was intentionally removed from the 3.9.1 scope; storage overview remains available independently.
