@@ -204,7 +204,8 @@ public class MainActivity extends ComponentActivity {
    long scheduledAt=ScheduleRules.time(System.currentTimeMillis(),delayMinutes(schedule.getSelectedItemPosition()));String subtitles=mode==DownloadFormat.AUDIO?"":ScheduleRules.subtitleLanguage(captions.getSelectedItemPosition());boolean fast=turbo;
    dlg.dismiss();queueInBackground(playlist.items.size(),()->{
     ArrayList<DownloadService.Request> requests=new ArrayList<>();
-    for(YoutubePlaylist.Item item:playlist.items)requests.add(new DownloadService.Request(item.url,selector,item.title,qualityName,MediaIdentity.key(item.url,selector),fast,scheduledAt,subtitles));
+    String playlistId=java.util.UUID.randomUUID().toString();
+    for(YoutubePlaylist.Item item:playlist.items){DownloadService.Request request=new DownloadService.Request(item.url,selector,item.title,qualityName,MediaIdentity.key(item.url,selector),fast,scheduledAt,subtitles);request.playlistId=playlistId;request.playlistTitle=playlist.title;requests.add(request);}
     return requests;
    });
   });
@@ -531,9 +532,35 @@ public class MainActivity extends ComponentActivity {
    }
   });
  }
+ private boolean playlistTab=false;
+ private String expandedPlaylist="";
+ private int playlistPage=0;
  private void renderQueue(JSONArray jobs,DownloadScreenModel.Summary summary){
   if(tab!=1||queueItems==null)return;
   queueItems.removeAllViews();
+  JSONArray singles=new JSONArray();
+  java.util.LinkedHashMap<String,JSONArray> groups=new java.util.LinkedHashMap<>();
+  for(int i=0;i<jobs.length();i++){JSONObject job=jobs.optJSONObject(i);if(job==null)continue;String key=job.optString("playlistId");if(key.isEmpty())singles.put(job);else{JSONArray group=groups.get(key);if(group==null){group=new JSONArray();groups.put(key,group);}group.put(job);}}
+  LinearLayout switcher=row();
+  switcher.addView(button(t("Individual","تحميلات فردية")+" ("+singles.length()+")",playlistTab?INPUT:ACC,()->{playlistTab=false;renderQueue(displayedJobs,displayedSummary);}),new LinearLayout.LayoutParams(0,-2,1));
+  switcher.addView(button(t("Playlists","قوائم التشغيل")+" ("+groups.size()+")",playlistTab?ACC:INPUT,()->{playlistTab=true;renderQueue(displayedJobs,displayedSummary);}),new LinearLayout.LayoutParams(0,-2,1));
+  add(queueItems,switcher,8);
+  if(playlistTab){
+   if(groups.isEmpty())add(queueItems,label(t("No playlists","لا توجد قوائم تشغيل"),14,MUTED,false),8);
+   for(java.util.Map.Entry<String,JSONArray> entry:groups.entrySet()){
+    String key=entry.getKey();JSONArray group=entry.getValue();JSONObject first=group.optJSONObject(0);boolean expanded=key.equals(expandedPlaylist);
+    LinearLayout tile=card();
+    add(tile,button((expanded?"▲ ":"▼ ")+first.optString("playlistTitle")+" ("+group.length()+")",INPUT,()->{expandedPlaylist=expanded?"":key;playlistPage=0;renderQueue(displayedJobs,displayedSummary);}),0);
+    if(expanded){
+     int pages=Math.max(1,(group.length()+19)/20);playlistPage=Math.min(playlistPage,pages-1);
+     for(int i=playlistPage*20;i<Math.min(group.length(),(playlistPage+1)*20);i++){JSONObject job=group.optJSONObject(i);if(job!=null)renderQueueJob(tile,job);}
+     if(pages>1){LinearLayout paging=row();Button prev=button(t("Previous","السابق"),INPUT,()->{playlistPage--;renderQueue(displayedJobs,displayedSummary);});Button next=button(t("Next","التالي"),INPUT,()->{playlistPage++;renderQueue(displayedJobs,displayedSummary);});prev.setEnabled(playlistPage>0);next.setEnabled(playlistPage+1<pages);paging.addView(prev,new LinearLayout.LayoutParams(0,-2,1));paging.addView(next,new LinearLayout.LayoutParams(0,-2,1));add(tile,paging,8);}
+    }
+    add(queueItems,tile,8);
+   }
+   return;
+  }
+  jobs=singles;summary=DownloadScreenModel.summarize(jobs);
   if(summary.total()==0){
    add(queueItems,label(t("No active downloads","لا توجد تحميلات نشطة"),14,MUTED,false),6);
    return;
@@ -551,6 +578,22 @@ public class MainActivity extends ComponentActivity {
    int pages=DownloadScreenModel.pageCount(count);
    queuePages[group]=Math.min(queuePages[group],pages-1);
    for(JSONObject job:DownloadScreenModel.page(jobs,group,queuePages[group])){
+    renderQueueJob(queueItems,job);
+
+   }
+   if(pages>1){
+    LinearLayout paging=row();
+    Button prev=button(t("Previous","السابق"),INPUT,()->{queuePages[group]--;renderQueue(displayedJobs,displayedSummary);});
+    Button next=button(t("Next","التالي"),INPUT,()->{queuePages[group]++;renderQueue(displayedJobs,displayedSummary);});
+    prev.setEnabled(queuePages[group]>0);next.setEnabled(queuePages[group]+1<pages);
+    paging.addView(prev,new LinearLayout.LayoutParams(0,-2,1));
+    TextView number=label((queuePages[group]+1)+" / "+pages,13,MUTED,true);number.setGravity(Gravity.CENTER);
+    paging.addView(number,new LinearLayout.LayoutParams(0,-2,1));
+    paging.addView(next,new LinearLayout.LayoutParams(0,-2,1));add(queueItems,paging,8);
+   }
+  }
+ }
+ private void renderQueueJob(LinearLayout parent,JSONObject job){
     String id=job.optString("id"),state=job.optString("state");
     LinearLayout tile=card();
     TextView title=label(job.optString("title"),15,WHITE,true);
@@ -606,19 +649,7 @@ public class MainActivity extends ComponentActivity {
              new LinearLayout.LayoutParams(0,-2,1));
     }
     add(tile,actions,8);
-    add(queueItems,tile,8);
-   }
-   if(pages>1){
-    LinearLayout paging=row();
-    Button prev=button(t("Previous","السابق"),INPUT,()->{queuePages[group]--;renderQueue(displayedJobs,displayedSummary);});
-    Button next=button(t("Next","التالي"),INPUT,()->{queuePages[group]++;renderQueue(displayedJobs,displayedSummary);});
-    prev.setEnabled(queuePages[group]>0);next.setEnabled(queuePages[group]+1<pages);
-    paging.addView(prev,new LinearLayout.LayoutParams(0,-2,1));
-    TextView number=label((queuePages[group]+1)+" / "+pages,13,MUTED,true);number.setGravity(Gravity.CENTER);
-    paging.addView(number,new LinearLayout.LayoutParams(0,-2,1));
-    paging.addView(next,new LinearLayout.LayoutParams(0,-2,1));add(queueItems,paging,8);
-   }
-  }
+    add(parent,tile,8);
  }
  private final Runnable queueTick=new Runnable(){public void run(){if(!destroyed&&!isFinishing()){refreshQueue();ui.postDelayed(this,tab==1?2000:3500);}}};
  @Override protected void onResume(){super.onResume();queueWorker.execute(()->DownloadService.ensureRunning(getApplicationContext()));ui.removeCallbacks(queueTick);ui.post(queueTick);}
