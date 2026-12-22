@@ -65,6 +65,7 @@ public class DownloadService extends Service {
         String title;
         String quality;
         String key;
+        String playlistId = "", playlistTitle = "";
         String state = "queued";
         String detail = "";
         String speed = "";
@@ -84,7 +85,7 @@ public class DownloadService extends Service {
             try {
                 json.put("id", id).put("url", url).put("selector", selector)
                         .put("title", title).put("quality", quality).put("key", key)
-                        .put("state", state).put("detail", detail).put("speed", speed)
+                        .put("playlistId", playlistId).put("playlistTitle", playlistTitle).put("state", state).put("detail", detail).put("speed", speed)
                         .put("fast", fast).put("scheduledAt", scheduledAt)
                         .put("subtitles", subtitles).put("pct", pct).put("eta", eta)
                         .put("retryCount", retryCount).put("nextRetryAt", nextRetryAt)
@@ -98,6 +99,8 @@ public class DownloadService extends Service {
         static Job fromJson(JSONObject json) {
             Job job = new Job();
             job.id = json.optString("id");
+            job.playlistId = json.optString("playlistId");
+            job.playlistTitle = json.optString("playlistTitle");
             job.url = json.optString("url");
             job.selector = json.optString("selector");
             job.title = json.optString("title");
@@ -132,6 +135,7 @@ public class DownloadService extends Service {
         final boolean fast;
         final long scheduledAt;
         final String subtitles;
+        String playlistId = "", playlistTitle = "";
 
         Request(String url, String selector, String title, String quality, String key,
                 boolean fast, long scheduledAt, String subtitles) {
@@ -226,6 +230,8 @@ public class DownloadService extends Service {
                 job.key = request.key;
                 job.fast = request.fast;
                 job.scheduledAt = request.scheduledAt;
+                job.playlistId = request.playlistId;
+                job.playlistTitle = request.playlistTitle;
                 job.subtitles = ScheduleRules.safeLanguage(request.subtitles);
                 if (request.scheduledAt > 0) {
                     job.state = "scheduled";
@@ -326,6 +332,31 @@ public class DownloadService extends Service {
         }
         refreshSchedule(context);
         if ("resume".equals(action)) startService(context);
+    }
+
+    static int removeAll(Context context) {
+        load(context);
+        ArrayList<String> cleanup = new ArrayList<>();
+        ArrayList<String> stopping = new ArrayList<>();
+        int count;
+        synchronized (LOCK) {
+            count = JOBS.size();
+            for (Job job : JOBS.values()) {
+                if ("running".equals(job.state) || "stopping".equals(job.state)) {
+                    job.stop = true;
+                    job.discard = true;
+                    stopping.add(job.id);
+                } else {
+                    cleanup.add(job.id);
+                }
+            }
+            JOBS.clear();
+            persist(context);
+        }
+        for (String id : stopping) Engine.stopAsync(id);
+        for (String id : cleanup) clean(new File(context.getFilesDir(), "queue/" + id));
+        refreshSchedule(context);
+        return count;
     }
 
     static void pauseAll(Context context) {
