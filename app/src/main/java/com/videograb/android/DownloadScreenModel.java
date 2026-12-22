@@ -2,9 +2,12 @@ package com.videograb.android;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Pure presentation model for the download screen. */
 final class DownloadScreenModel {
+    static final int PAGE_SIZE = 12;
     static final int ACTIVE = 0;
     static final int PAUSED = 1;
     static final int ATTENTION = 2;
@@ -43,7 +46,7 @@ final class DownloadScreenModel {
         if (jobs != null) {
             for (int i = 0; i < jobs.length(); i++) {
                 JSONObject job = jobs.optJSONObject(i);
-                if (job == null) continue;
+                if (job == null || !DownloadQueueView.visible(job.optString("state"))) continue;
                 switch (section(job.optString("state"))) {
                     case PAUSED: paused++; break;
                     case ATTENTION: attention++; break;
@@ -52,6 +55,25 @@ final class DownloadScreenModel {
             }
         }
         return new Summary(active, paused, attention);
+    }
+
+    static int pageCount(int count) {
+        return Math.max(1, (count + PAGE_SIZE - 1) / PAGE_SIZE);
+    }
+
+    /** Newest first, with a bounded number of cards per status section. */
+    static List<JSONObject> page(JSONArray jobs, int group, int page) {
+        ArrayList<JSONObject> result = new ArrayList<>();
+        int skip = Math.max(0, page) * PAGE_SIZE;
+        for (int i = jobs.length() - 1; i >= 0; i--) {
+            JSONObject job = jobs.optJSONObject(i);
+            if (job == null || !DownloadQueueView.visible(job.optString("state"))
+                    || section(job.optString("state")) != group) continue;
+            if (skip > 0) { skip--; continue; }
+            result.add(job);
+            if (result.size() >= PAGE_SIZE) break;
+        }
+        return result;
     }
 
     static long estimatedSeconds(long bytes, int rateKb) {

@@ -4,8 +4,8 @@ VideoGrab is a native Android media downloader and local media toolkit. It accep
 
 ## Current version
 
-- Version: **3.7.0**
-- Version code: **27**
+- Version: **3.8.0**
+- Version code: **29**
 - Application ID: `com.videograb.android`
 - Minimum Android: 10 (API 29)
 - Target Android: API 36
@@ -109,6 +109,14 @@ Review the upstream licenses and distribution obligations before distributing bi
 - Keep the download manager focused on active and actionable jobs.
 - Remove completed jobs from the download and analysis views automatically after the file is saved.
 - Show completed media exclusively in the dedicated downloaded-files library.
+
+## 3.8.0 (Build 29)
+- Side-by-side Video (MP4) and Audio (MP3) choices across single links, playlists and batches.
+- Playlist preparation, duplicate detection and queue persistence run in the background.
+- Queue rendering is limited to pages of 12 jobs per section; hidden screens are not rebuilt during downloads.
+
+## 3.7.1 (Build 28)
+- MP3 extraction and MP4 remuxing for supported sources.
 
 ## 3.7.0 (Build 27)
 
