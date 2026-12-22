@@ -164,7 +164,8 @@ public class DownloadService extends Service {
                     JSONObject item = saved.optJSONObject(i);
                     if (item == null) continue;
                     Job job = Job.fromJson(item);
-                    if (!DownloadQueueView.visible(job.state)) continue;
+                    if (!DownloadQueueView.visible(job.state)
+                            && !("done".equals(job.state) && !job.playlistId.isEmpty())) continue;
                     if (job.id != null && !job.id.isEmpty()) JOBS.put(job.id, job);
                 }
             } catch (Exception error) {
