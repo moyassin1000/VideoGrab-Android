@@ -694,7 +694,8 @@ public class DownloadService extends Service {
                 request.addOption("--audio-quality", "0");
             } else {
                 request.addOption("-f", job.selector);
-                request.addOption("--merge-output-format", "mp4/mkv");
+                request.addOption("--merge-output-format", "mp4");
+                request.addOption("--remux-video", "mp4");
             }
 
             YoutubeDL.INSTANCE.execute(request, job.id, (percent, eta, line) -> {
