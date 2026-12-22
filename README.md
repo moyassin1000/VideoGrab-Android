@@ -125,3 +125,18 @@ Review the upstream licenses and distribution obligations before distributing bi
 - Show estimated download size and time before confirmation when metadata permits.
 - Add favorites, visible-media playlist playback, resume progress and missing-file cleanup.
 - Organize new downloaded media into source folders under the selected VideoGrab folder.
+
+
+## 3.9.1 (Build 32) — reliability and library improvements
+
+- Keep completed playlist entries in the persisted playlist queue so playlist totals and completion percentages remain stable after each item finishes and after app restarts.
+- Add a playlist-level **Retry failed** action that retries only jobs whose state is `failed`; completed and canceled items are not restarted.
+- Replace the fixed 60-item media-library ceiling with incremental 60-item pages. Search, filters and sorting reset the visible page.
+- Existing download speed, ETA, per-job pause/resume, global queue controls and storage preflight checks are retained; no duplicate versions of these features were added.
+
+### Validation notes
+
+- The release version is bumped to 3.9.1 / versionCode 32.
+- CI and emulator startup checks must pass before release.
+- Permanent production signing remains dependent on the owner's private keystore and GitHub Actions secrets. No signing key or credentials are added to source control.
+- Physical-device storage pressure and high-volume download stress tests still require representative Android devices.
