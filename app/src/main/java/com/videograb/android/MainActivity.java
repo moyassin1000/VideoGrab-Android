@@ -29,7 +29,7 @@ public class MainActivity extends ComponentActivity {
  private boolean ar, busy=false; private volatile boolean canceled=false; private volatile String processId=null;
  private String analyzedUrl="",resolvedAnalysisUrl="",videoTitle=""; private JSONArray records=new JSONArray();
  private final ArrayList<String> formatSelectors=new ArrayList<>(); private final ArrayList<String> videoFormatSelectors=new ArrayList<>(); private final ArrayList<Long> videoEstimatedSizes=new ArrayList<>(); private final ArrayList<String> videoQualityNames=new ArrayList<>(); private Button videoFormatButton,audioFormatButton; private boolean audioFormatSelected=false; private ImageView thumbnail; private TextView metadata,qualityHeading; private LinearLayout optionsCard,sourceCard; private int analysisStage=0; private LinearLayout qualityChoices,historyItems; private TextView historyCount; private String historyFilter=""; private int libraryFilter=0,librarySort=0; private long libraryRenderGeneration=0; private final ArrayList<Button> qualityButtons=new ArrayList<>(); private final ExecutorService artworkWorker=Executors.newSingleThreadExecutor(); private final ExecutorService libraryArtworkWorker=Executors.newFixedThreadPool(2); private final android.util.LruCache<String,android.graphics.Bitmap> libraryThumbCache=new android.util.LruCache<>(24); private long previewGeneration=0; private LinearLayout queueCard,queueItems,toolsCard; private TextView dashboard; private String queueFingerprint="",libraryFingerprint=""; private boolean wifiOnly=false; private int tab=0; private LinearLayout heroCard; private Button[] tabs;
- private boolean libraryFavoritesOnly=false;
+ private boolean libraryFavoritesOnly=false; private int queueDisplayLimit=30;
  private void resetFormats(){formatSelectors.clear();estimatedSizes.clear();videoFormatSelectors.clear();videoEstimatedSizes.clear();videoQualityNames.clear();audioFormatSelected=false;qualityButtons.clear();qualityChoices.removeAllViews();if(videoFormatButton!=null)updateFormatButtons();ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{t("Analyze the link first","حلل الرابط أولاً")});a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);quality.setAdapter(a);quality.setEnabled(false);}
  private void configureFormats(JSONObject info,String url){formatSelectors.clear();estimatedSizes.clear();ArrayList<String> names=new ArrayList<>();boolean youtube=Platforms.detect(url).equals("YouTube");JSONArray fs=info.optJSONArray("formats");TreeSet<Integer> heights=new TreeSet<>(Collections.reverseOrder());boolean audioAvailable=false,hasSeparateAudio=false;
  if(fs!=null)for(int i=0;i<fs.length();i++){JSONObject f=fs.optJSONObject(i);if(f==null||f.optBoolean("has_drm",false))continue;String vc=f.optString("vcodec","none"),ac=f.optString("acodec","none");boolean video=!vc.equals("none")&&!vc.isEmpty(),audio=!ac.equals("none")&&!ac.isEmpty();if(audio)audioAvailable=true;if(audio&&!video)hasSeparateAudio=true;int h=f.optInt("height",0);if(video&&h>0&&(audio||hasSeparateAudio))heights.add(h);}
@@ -482,15 +482,14 @@ public class MainActivity extends ComponentActivity {
    String queueLabel=t("↓ Queue","↓ التحميل");
    tabs[1].setText(summary.total()>0?queueLabel+" ("+summary.total()+")":queueLabel);
   }
-  String fingerprint=jobs.toString()+"|"+ar;
-  if(fingerprint.equals(queueFingerprint))return;
+  StringBuilder fingerprintBuilder=new StringBuilder().append(summary.total()).append('|').append(summary.active).append('|').append(summary.paused).append('|').append(summary.attention).append('|').append(ar).append('|').append(queueDisplayLimit);\n  for(int i=0;i<jobs.length();i++){JSONObject item=jobs.optJSONObject(i);if(item==null)continue;fingerprintBuilder.append('|').append(item.optString("id")).append(':').append(item.optString("state"));if(i<queueDisplayLimit)fingerprintBuilder.append(':').append(item.optInt("pct")).append(':').append(item.optString("speed")).append(':').append(item.optLong("eta",-1));}\n  String fingerprint=fingerprintBuilder.toString();\n  if(fingerprint.equals(queueFingerprint))return;
   queueFingerprint=fingerprint;
   queueItems.removeAllViews();
   if(summary.total()==0){
    add(queueItems,label(t("No active downloads","لا توجد تحميلات نشطة"),14,MUTED,false),6);
    return;
   }
-  for(int section=DownloadScreenModel.ACTIVE;section<=DownloadScreenModel.ATTENTION;section++){
+  int renderedJobs=0;\n  for(int section=DownloadScreenModel.ACTIVE;section<=DownloadScreenModel.ATTENTION;section++){
    int count=section==DownloadScreenModel.ACTIVE?summary.active
            :section==DownloadScreenModel.PAUSED?summary.paused:summary.attention;
    if(count==0)continue;
@@ -562,7 +561,7 @@ public class MainActivity extends ComponentActivity {
    }
   }
  }
- private final Runnable queueTick=new Runnable(){public void run(){if(!destroyed&&!isFinishing()){DownloadService.activateDue(MainActivity.this);refreshQueue();ui.postDelayed(this,1200);}}};
+ private final Runnable queueTick=new Runnable(){public void run(){if(!destroyed&&!isFinishing()){DownloadService.activateDue(MainActivity.this);refreshQueue();ui.postDelayed(this,2500);}}};
  @Override protected void onResume(){super.onResume();DownloadService.ensureRunning(this);ui.removeCallbacks(queueTick);ui.post(queueTick);}
  @Override protected void onPause(){ui.removeCallbacks(queueTick);super.onPause();}
  @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req==505&&result==RESULT_OK&&data!=null&&data.getData()!=null)TimelineStudio.open(this,data.getData(),ar,this::refreshQueue);if(req==504&&result==RESULT_OK&&data!=null&&data.getData()!=null)launch(data.getData(),"video/mp4",false);if(req==501&&result==RESULT_OK&&data!=null&&data.getData()!=null)LocalTools.edit(this,data.getData(),t("Local video","فيديو محلي"),ar,this::refreshQueue);if(req==503&&result==RESULT_OK&&data!=null){ArrayList<Uri> uris=new ArrayList<>();if(data.getClipData()!=null)for(int i=0;i<data.getClipData().getItemCount();i++)uris.add(data.getClipData().getItemAt(i).getUri());else if(data.getData()!=null)uris.add(data.getData());if(extraMode==4&&uris.size()>1)mergeOrder(uris);else if(!uris.isEmpty()&&extraMode!=4)ExtraMedia.run(this,uris,extraMode,ar,this::refreshQueue);else Toast.makeText(this,t("Select two or more videos","اختر فيديوهين أو أكثر"),Toast.LENGTH_SHORT).show();}}
