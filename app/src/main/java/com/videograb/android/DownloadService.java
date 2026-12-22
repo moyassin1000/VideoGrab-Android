@@ -12,7 +12,7 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.IBinder;
-import android.os.Looper;
+import android.os.HandlerThread;
 import android.os.PowerManager;
 
 import com.yausername.youtubedl_android.YoutubeDL;
@@ -27,6 +27,7 @@ import java.io.InterruptedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -50,10 +51,11 @@ public class DownloadService extends Service {
     private static final long WAKE_LOCK_TIMEOUT_MS = TimeUnit.HOURS.toMillis(5);
 
     private static boolean loaded;
-    private final Handler main = new Handler(Looper.getMainLooper());
+    private final HandlerThread dispatcher = new HandlerThread("VideoGrab-queue");
+    private Handler control;
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
-    private int active;
-    private boolean closing;
+    private volatile int active;
+    private volatile boolean closing;
     private PowerManager.WakeLock wakeLock;
 
     static final class Job {
@@ -206,18 +208,15 @@ public class DownloadService extends Service {
         boolean hasImmediate = false;
         boolean hasScheduled = false;
         synchronized (LOCK) {
+            HashSet<String> occupiedKeys = new HashSet<>();
+            for (Job existing : JOBS.values()) {
+                if (!"done".equals(existing.state) && !"canceled".equals(existing.state)
+                        && !"failed".equals(existing.state)) occupiedKeys.add(existing.key);
+            }
             for (Request request : requests) {
                 if (request == null || request.url == null || request.key == null
                         || request.url.isEmpty() || request.key.isEmpty()) continue;
-                boolean duplicate = false;
-                for (Job existing : JOBS.values()) {
-                    if (request.key.equals(existing.key) && !"done".equals(existing.state)
-                            && !"canceled".equals(existing.state) && !"failed".equals(existing.state)) {
-                        duplicate = true;
-                        break;
-                    }
-                }
-                if (duplicate) continue;
+                if (!occupiedKeys.add(request.key)) continue;
                 Job job = new Job();
                 job.id = UUID.randomUUID().toString();
                 job.url = request.url;
@@ -449,7 +448,8 @@ public class DownloadService extends Service {
         return manager != null && manager.isPowerSaveMode();
     }
 
-    private void acquireWakeLock() {
+    private synchronized void acquireWakeLock() {
+        if (closing) return;
         PowerManager manager = getSystemService(PowerManager.class);
         if (manager == null) return;
         if (wakeLock == null) {
@@ -459,7 +459,7 @@ public class DownloadService extends Service {
         if (!wakeLock.isHeld()) wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS);
     }
 
-    private void releaseWakeLock() {
+    private synchronized void releaseWakeLock() {
         if (wakeLock != null && wakeLock.isHeld()) {
             try {
                 wakeLock.release();
@@ -477,7 +477,8 @@ public class DownloadService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        load(this);
+        dispatcher.start();
+        control = new Handler(dispatcher.getLooper());
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager != null) {
             manager.createNotificationChannel(new NotificationChannel(
@@ -488,7 +489,7 @@ public class DownloadService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         try {
-            startForeground(NOTIFICATION_ID, notification());
+            startForeground(NOTIFICATION_ID, notification(false));
         } catch (RuntimeException error) {
             synchronized (LOCK) {
                 for (Job job : JOBS.values()) {
@@ -503,20 +504,23 @@ public class DownloadService extends Service {
             return START_NOT_STICKY;
         }
 
-        if (intent != null && ACTION_PAUSE_ALL.equals(intent.getAction())) {
-            pauseAll(this);
-        }
-        main.removeCallbacks(tick);
-        main.post(tick);
+        boolean pause = intent != null && ACTION_PAUSE_ALL.equals(intent.getAction());
+        control.post(() -> {
+            if (closing) return;
+            load(this);
+            if (pause) pauseAll(this);
+            control.removeCallbacks(tick);
+            control.post(tick);
+        });
         return START_STICKY;
     }
 
-    private Notification notification() {
+    private Notification notification(boolean includeQueue) {
         int running = 0;
         int pending = 0;
         int progress = 0;
         String currentTitle = "";
-        synchronized (LOCK) {
+        if (includeQueue) synchronized (LOCK) {
             for (Job job : JOBS.values()) {
                 if ("running".equals(job.state)) {
                     running++;
@@ -531,13 +535,13 @@ public class DownloadService extends Service {
 
         boolean arabic = LibraryStore.prefs(this).getBoolean("ar", false);
         String title = currentTitle.isEmpty() ? "VideoGrab" : currentTitle;
-        String detail = (pending + running) + (arabic ? " تنزيلات في القائمة" : " downloads in queue");
+        String detail = includeQueue ? (pending + running) + (arabic ? " تنزيلات في القائمة" : " downloads in queue") : (arabic ? "جارٍ تجهيز قائمة التحميل…" : "Preparing download queue…");
         Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle(title)
                 .setContentText(detail)
                 .setOnlyAlertOnce(true)
-                .setOngoing(pending > 0 || running > 0)
+                .setOngoing(!includeQueue || pending > 0 || running > 0)
                 .setContentIntent(PendingIntent.getActivity(
                         this, 0,
                         new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -575,6 +579,7 @@ public class DownloadService extends Service {
                             LibraryStore.prefs(DownloadService.this).getInt("parallelJobs", 2));
 
             synchronized (LOCK) {
+                if (closing) return;
                 for (Job job : JOBS.values()) {
                     if ("running".equals(job.state) && (!connected || !networkAllowed)) {
                         job.stop = true;
@@ -635,13 +640,14 @@ public class DownloadService extends Service {
                 persist(DownloadService.this);
             }
 
+            if (closing) return;
             if (needsCpu) acquireWakeLock();
             else releaseWakeLock();
 
             NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager != null) manager.notify(NOTIFICATION_ID, notification());
+            if (manager != null) manager.notify(NOTIFICATION_ID, notification(true));
             if (pending || active > 0) {
-                main.postDelayed(this, needsCpu || active > 0 ? 1500 : 10000);
+                if (!closing) control.postDelayed(this, needsCpu || active > 0 ? 1500 : 10000);
             } else {
                 releaseWakeLock();
                 stopForeground(STOP_FOREGROUND_REMOVE);
@@ -799,13 +805,11 @@ public class DownloadService extends Service {
             }
             if (job.discard) clean(directory);
         } finally {
-            main.post(() -> {
-                synchronized (LOCK) {
-                    active = Math.max(0, active - 1);
-                    if (!DownloadQueueView.visible(job.state)) JOBS.remove(job.id);
-                    persist(this);
-                }
-            });
+            synchronized (LOCK) {
+                active = Math.max(0, active - 1);
+                if (!DownloadQueueView.visible(job.state)) JOBS.remove(job.id);
+                persist(this);
+            }
         }
     }
 
@@ -874,7 +878,8 @@ public class DownloadService extends Service {
     @Override
     public void onDestroy() {
         closing = true;
-        main.removeCallbacks(tick);
+        control.removeCallbacksAndMessages(null);
+        dispatcher.quitSafely();
         synchronized (LOCK) {
             for (Job job : JOBS.values()) {
                 if ("running".equals(job.state) || "stopping".equals(job.state)) {

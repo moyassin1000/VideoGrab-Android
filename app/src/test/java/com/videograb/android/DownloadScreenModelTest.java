@@ -23,6 +23,35 @@ public class DownloadScreenModelTest {
     }
 
     @Test
+    public void largePlaylistIsPagedWithoutLosingJobs() throws Exception {
+        JSONArray jobs = new JSONArray();
+        for (int i = 0; i < 1000; i++) {
+            jobs.put(new JSONObject().put("id", i).put("state", "queued"));
+        }
+        jobs.put(new JSONObject().put("state", "paused"));
+        jobs.put(new JSONObject().put("state", "done"));
+        assertEquals(1000, DownloadScreenModel.summarize(jobs).active);
+        int pages = DownloadScreenModel.pageCount(1000);
+        java.util.Set<Integer> ids = new java.util.HashSet<>();
+        for (int p = 0; p < pages; p++) {
+            java.util.List<JSONObject> page = DownloadScreenModel.page(jobs, DownloadScreenModel.ACTIVE, p);
+            org.junit.Assert.assertTrue(page.size() <= DownloadScreenModel.PAGE_SIZE);
+            for (JSONObject job : page) org.junit.Assert.assertTrue(ids.add(job.getInt("id")));
+        }
+        assertEquals(1000, ids.size());
+        assertEquals(999, DownloadScreenModel.page(jobs, DownloadScreenModel.ACTIVE, 0).get(0).getInt("id"));
+        assertEquals(1, DownloadScreenModel.page(jobs, DownloadScreenModel.PAUSED, 0).size());
+    }
+
+    @Test
+    public void formatChoicesMatchEngineSelectors() {
+        assertEquals("MP4", DownloadFormat.VIDEO.extension);
+        assertEquals("bestvideo+bestaudio/best", DownloadFormat.VIDEO.selector);
+        assertEquals("MP3", DownloadFormat.AUDIO.extension);
+        assertEquals("audio", DownloadFormat.AUDIO.selector);
+    }
+
+    @Test
     public void estimatesUsingConfiguredRateLimit() {
         assertEquals(10, DownloadScreenModel.estimatedSeconds(10 * 1024L * 1024L, 1024));
         assertEquals(-1, DownloadScreenModel.estimatedSeconds(10, 0));
