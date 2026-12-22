@@ -44,6 +44,28 @@ public class DownloadScreenModelTest {
     }
 
     @Test
+    public void playlistAggregateCountsLargeQueuesAndCalculatesProgress() throws Exception {
+        JSONArray jobs = new JSONArray();
+        for (int i = 0; i < 1000; i++) {
+            String state = i < 400 ? "done" : i < 450 ? "failed" : "running";
+            jobs.put(new JSONObject().put("state", state).put("pct", state.equals("running") ? 50 : 0));
+        }
+        PlaylistQueueModel stats = PlaylistQueueModel.summarize(jobs);
+        assertEquals(1000, stats.total);
+        assertEquals(400, stats.completed);
+        assertEquals(50, stats.failed);
+        assertEquals(550, stats.remaining);
+        assertEquals(67, stats.progress);
+    }
+
+    @Test
+    public void playlistAggregateHandlesEmptyQueue() {
+        PlaylistQueueModel stats = PlaylistQueueModel.summarize(new JSONArray());
+        assertEquals(0, stats.total);
+        assertEquals(0, stats.progress);
+    }
+
+    @Test
     public void formatChoicesMatchEngineSelectors() {
         assertEquals("MP4", DownloadFormat.VIDEO.extension);
         assertEquals("bestvideo+bestaudio/best", DownloadFormat.VIDEO.selector);

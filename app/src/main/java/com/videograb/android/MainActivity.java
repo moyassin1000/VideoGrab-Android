@@ -82,6 +82,8 @@ public class MainActivity extends ComponentActivity {
  private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
  @Override public void onCreate(Bundle b){
   super.onCreate(b);
+  android.app.ActivityManager memoryManager=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+  if(memoryManager!=null){int memoryMb=memoryManager.getMemoryClass();int cacheEntries=memoryMb<96?8:memoryMb<160?12:24;libraryThumbCache.trimToSize(cacheEntries);}
   getOnBackPressedDispatcher().addCallback(this,new OnBackPressedCallback(true){@Override public void handleOnBackPressed(){if(busy){new AlertDialog.Builder(MainActivity.this).setMessage(t("A task is active. Stay on this screen?","هناك عملية جارية. ابق في الشاشة؟")).setPositiveButton(t("Stay","البقاء"),null).setNegativeButton(t("Leave","خروج"),(d,w)->{canceled=true;if(processId!=null)Engine.stopAsync(processId);finish();}).show();}else finish();}});
   ar=getPreferences(0).getBoolean("ar",Locale.getDefault().getLanguage().equals("ar"));
   try{records=new JSONArray(getPreferences(0).getString("records","[]"));}catch(Exception ignored){}
@@ -551,9 +553,8 @@ public class MainActivity extends ComponentActivity {
     String key=entry.getKey();JSONArray group=entry.getValue();JSONObject first=group.optJSONObject(0);boolean expanded=key.equals(expandedPlaylist);
     LinearLayout tile=card();
     add(tile,button((expanded?"▲ ":"▼ ")+first.optString("playlistTitle")+" ("+group.length()+")",INPUT,()->{expandedPlaylist=expanded?"":key;playlistPage=0;renderQueue(displayedJobs,displayedSummary);}),0);
-    int done=0,failed=0,totalPct=0;
-    for(int i=0;i<group.length();i++){JSONObject item=group.optJSONObject(i);if(item==null)continue;String state=item.optString("state");if("done".equals(state))done++;if("failed".equals(state)||"canceled".equals(state))failed++;totalPct+="done".equals(state)?100:Math.max(0,Math.min(100,item.optInt("pct")));}
-    int pct=totalPct/Math.max(1,group.length());
+    PlaylistQueueModel stats=PlaylistQueueModel.summarize(group);
+    int done=stats.completed,failed=stats.failed,pct=stats.progress;
     ProgressBar overall=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);overall.setMax(100);overall.setProgress(pct);add(tile,overall,6);
     add(tile,label(pct+"% · "+t("Done","مكتمل")+": "+done+" · "+t("Remaining","متبقي")+": "+(group.length()-done-failed)+" · "+t("Failed / canceled","فاشل / ملغى")+": "+failed,12,MUTED,false),6);
     LinearLayout controls=row();
