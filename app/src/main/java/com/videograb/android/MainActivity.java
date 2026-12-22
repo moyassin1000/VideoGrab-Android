@@ -551,6 +551,16 @@ public class MainActivity extends ComponentActivity {
     String key=entry.getKey();JSONArray group=entry.getValue();JSONObject first=group.optJSONObject(0);boolean expanded=key.equals(expandedPlaylist);
     LinearLayout tile=card();
     add(tile,button((expanded?"▲ ":"▼ ")+first.optString("playlistTitle")+" ("+group.length()+")",INPUT,()->{expandedPlaylist=expanded?"":key;playlistPage=0;renderQueue(displayedJobs,displayedSummary);}),0);
+    int done=0,failed=0,totalPct=0;
+    for(int i=0;i<group.length();i++){JSONObject item=group.optJSONObject(i);if(item==null)continue;String state=item.optString("state");if("done".equals(state))done++;if("failed".equals(state)||"canceled".equals(state))failed++;totalPct+="done".equals(state)?100:Math.max(0,Math.min(100,item.optInt("pct")));}
+    int pct=totalPct/Math.max(1,group.length());
+    ProgressBar overall=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);overall.setMax(100);overall.setProgress(pct);add(tile,overall,6);
+    add(tile,label(pct+"% · "+t("Done","مكتمل")+": "+done+" · "+t("Remaining","متبقي")+": "+(group.length()-done-failed)+" · "+t("Failed / canceled","فاشل / ملغى")+": "+failed,12,MUTED,false),6);
+    LinearLayout controls=row();
+    controls.addView(button(t("Pause","إيقاف"),INPUT,()->playlistAction(key,"pause")),new LinearLayout.LayoutParams(0,-2,1));
+    controls.addView(button(t("Resume","استكمال"),ACC,()->playlistAction(key,"resume")),new LinearLayout.LayoutParams(0,-2,1));
+    controls.addView(button(t("Remove","إزالة"),0xff963d46,()->new AlertDialog.Builder(this).setTitle(t("Remove playlist?","إزالة القائمة؟")).setMessage(t("Saved media will be kept.","سيتم الاحتفاظ بالملفات المحفوظة.")).setNegativeButton(t("Cancel","إلغاء"),null).setPositiveButton(t("Remove","إزالة"),(dialog,which)->playlistAction(key,"remove")).show()),new LinearLayout.LayoutParams(0,-2,1));
+    add(tile,controls,6);
     if(expanded){
      int pages=Math.max(1,(group.length()+19)/20);playlistPage=Math.min(playlistPage,pages-1);
      for(int i=playlistPage*20;i<Math.min(group.length(),(playlistPage+1)*20);i++){JSONObject job=group.optJSONObject(i);if(job!=null)renderQueueJob(tile,job);}
@@ -592,6 +602,9 @@ public class MainActivity extends ComponentActivity {
     paging.addView(next,new LinearLayout.LayoutParams(0,-2,1));add(queueItems,paging,8);
    }
   }
+ }
+ private void playlistAction(String key,String action){
+  worker.execute(()->{DownloadService.commandPlaylist(getApplicationContext(),key,action);runOnUiThread(()->{if(!destroyed)refreshQueue();});});
  }
  private void renderQueueJob(LinearLayout parent,JSONObject job){
     String id=job.optString("id"),state=job.optString("state");

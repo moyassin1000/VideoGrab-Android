@@ -334,6 +334,35 @@ public class DownloadService extends Service {
         if ("resume".equals(action)) startService(context);
     }
 
+    static void commandPlaylist(Context context,String playlistId,String action) {
+        if(playlistId==null||playlistId.isEmpty())return;
+        load(context);
+        ArrayList<String> stopping=new ArrayList<>(),cleanup=new ArrayList<>();
+        synchronized(LOCK){
+            java.util.Iterator<Job> iterator=JOBS.values().iterator();
+            while(iterator.hasNext()){
+                Job job=iterator.next();
+                if(!playlistId.equals(job.playlistId))continue;
+                String state=job.state;
+                if("remove".equals(action)){
+                    if("running".equals(state)||"stopping".equals(state)){job.stop=true;job.discard=true;stopping.add(job.id);}
+                    else cleanup.add(job.id);
+                    iterator.remove();
+                }else if("pause".equals(action)){
+                    if("running".equals(state)){job.stop=true;job.networkInterrupted=false;job.state="stopping";stopping.add(job.id);}
+                    else if("queued".equals(state)||"waiting".equals(state)||"waiting_network".equals(state)||"retry_wait".equals(state)||"scheduled".equals(state)){job.state="paused";job.nextRetryAt=0;job.scheduledAt=0;}
+                }else if("resume".equals(action)&&("paused".equals(state)||"failed".equals(state)||"waiting".equals(state)||"waiting_network".equals(state)||"retry_wait".equals(state)||"scheduled".equals(state))){
+                    job.stop=false;job.discard=false;job.networkInterrupted=false;job.retryCount=0;job.nextRetryAt=0;job.scheduledAt=0;job.state="queued";job.detail="";
+                }
+            }
+            persist(context);
+        }
+        for(String id:stopping)Engine.stopAsync(id);
+        for(String id:cleanup)clean(new File(context.getFilesDir(),"queue/"+id));
+        refreshSchedule(context);
+        if("resume".equals(action))startService(context);
+    }
+
     static int removeAll(Context context) {
         load(context);
         ArrayList<String> cleanup = new ArrayList<>();
