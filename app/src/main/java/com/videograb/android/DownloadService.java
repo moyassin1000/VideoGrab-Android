@@ -164,7 +164,8 @@ public class DownloadService extends Service {
                     JSONObject item = saved.optJSONObject(i);
                     if (item == null) continue;
                     Job job = Job.fromJson(item);
-                    if (!DownloadQueueView.visible(job.state)) continue;
+                    if (!DownloadQueueView.visible(job.state)
+                            && !("done".equals(job.state) && !job.playlistId.isEmpty())) continue;
                     if (job.id != null && !job.id.isEmpty()) JOBS.put(job.id, job);
                 }
             } catch (Exception error) {
@@ -186,7 +187,7 @@ public class DownloadService extends Service {
         synchronized (LOCK) {
             JSONArray result = new JSONArray();
             for (Job job : JOBS.values()) {
-                if (DownloadQueueView.visible(job.state)) result.put(job.toJson());
+                if (DownloadQueueView.visible(job.state) || ("done".equals(job.state) && !job.playlistId.isEmpty())) result.put(job.toJson());
             }
             return result;
         }
@@ -351,7 +352,7 @@ public class DownloadService extends Service {
                 }else if("pause".equals(action)){
                     if("running".equals(state)){job.stop=true;job.networkInterrupted=false;job.state="stopping";stopping.add(job.id);}
                     else if("queued".equals(state)||"waiting".equals(state)||"waiting_network".equals(state)||"retry_wait".equals(state)||"scheduled".equals(state)){job.state="paused";job.nextRetryAt=0;job.scheduledAt=0;}
-                }else if("resume".equals(action)&&("paused".equals(state)||"failed".equals(state)||"waiting".equals(state)||"waiting_network".equals(state)||"retry_wait".equals(state)||"scheduled".equals(state))){
+                }else if(("resume".equals(action)&&("paused".equals(state)||"failed".equals(state)||"waiting".equals(state)||"waiting_network".equals(state)||"retry_wait".equals(state)||"scheduled".equals(state))) || ("retry_failed".equals(action)&&"failed".equals(state))){
                     job.stop=false;job.discard=false;job.networkInterrupted=false;job.retryCount=0;job.nextRetryAt=0;job.scheduledAt=0;job.state="queued";job.detail="";
                 }
             }
@@ -867,7 +868,8 @@ public class DownloadService extends Service {
         } finally {
             synchronized (LOCK) {
                 active = Math.max(0, active - 1);
-                if (!DownloadQueueView.visible(job.state)) JOBS.remove(job.id);
+                if (!DownloadQueueView.visible(job.state)
+                        && !("done".equals(job.state) && !job.playlistId.isEmpty())) JOBS.remove(job.id);
                 persist(this);
             }
         }
