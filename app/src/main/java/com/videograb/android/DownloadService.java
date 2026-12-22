@@ -25,6 +25,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -206,18 +208,19 @@ public class DownloadService extends Service {
         boolean hasImmediate = false;
         boolean hasScheduled = false;
         synchronized (LOCK) {
+            // Build the duplicate index once. The former per-request full JOBS scan
+            // made large playlist insertion quadratic and could stall the UI thread.
+            Set<String> knownKeys = new HashSet<>();
+            for (Job existing : JOBS.values()) {
+                if (existing.key != null && !"done".equals(existing.state)
+                        && !"canceled".equals(existing.state) && !"failed".equals(existing.state)) {
+                    knownKeys.add(existing.key);
+                }
+            }
             for (Request request : requests) {
                 if (request == null || request.url == null || request.key == null
-                        || request.url.isEmpty() || request.key.isEmpty()) continue;
-                boolean duplicate = false;
-                for (Job existing : JOBS.values()) {
-                    if (request.key.equals(existing.key) && !"done".equals(existing.state)
-                            && !"canceled".equals(existing.state) && !"failed".equals(existing.state)) {
-                        duplicate = true;
-                        break;
-                    }
-                }
-                if (duplicate) continue;
+                        || request.url.isEmpty() || request.key.isEmpty()
+                        || !knownKeys.add(request.key)) continue;
                 Job job = new Job();
                 job.id = UUID.randomUUID().toString();
                 job.url = request.url;
