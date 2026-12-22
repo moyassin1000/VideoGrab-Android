@@ -482,14 +482,18 @@ public class MainActivity extends ComponentActivity {
    String queueLabel=t("↓ Queue","↓ التحميل");
    tabs[1].setText(summary.total()>0?queueLabel+" ("+summary.total()+")":queueLabel);
   }
-  StringBuilder fingerprintBuilder=new StringBuilder().append(summary.total()).append('|').append(summary.active).append('|').append(summary.paused).append('|').append(summary.attention).append('|').append(ar).append('|').append(queueDisplayLimit);\n  for(int i=0;i<jobs.length();i++){JSONObject item=jobs.optJSONObject(i);if(item==null)continue;fingerprintBuilder.append('|').append(item.optString("id")).append(':').append(item.optString("state"));if(i<queueDisplayLimit)fingerprintBuilder.append(':').append(item.optInt("pct")).append(':').append(item.optString("speed")).append(':').append(item.optLong("eta",-1));}\n  String fingerprint=fingerprintBuilder.toString();\n  if(fingerprint.equals(queueFingerprint))return;
+  StringBuilder fingerprintBuilder=new StringBuilder().append(summary.total()).append('|').append(summary.active).append('|').append(summary.paused).append('|').append(summary.attention).append('|').append(ar).append('|').append(queueDisplayLimit);
+  for(int i=0;i<jobs.length();i++){JSONObject item=jobs.optJSONObject(i);if(item==null)continue;fingerprintBuilder.append('|').append(item.optString("id")).append(':').append(item.optString("state"));if(i<queueDisplayLimit)fingerprintBuilder.append(':').append(item.optInt("pct")).append(':').append(item.optString("speed")).append(':').append(item.optLong("eta",-1));}
+  String fingerprint=fingerprintBuilder.toString();
+  if(fingerprint.equals(queueFingerprint))return;
   queueFingerprint=fingerprint;
   queueItems.removeAllViews();
   if(summary.total()==0){
    add(queueItems,label(t("No active downloads","لا توجد تحميلات نشطة"),14,MUTED,false),6);
    return;
   }
-  int renderedJobs=0;\n  for(int section=DownloadScreenModel.ACTIVE;section<=DownloadScreenModel.ATTENTION;section++){
+  int renderedJobs=0;
+  for(int section=DownloadScreenModel.ACTIVE;section<=DownloadScreenModel.ATTENTION;section++){
    int count=section==DownloadScreenModel.ACTIVE?summary.active
            :section==DownloadScreenModel.PAUSED?summary.paused:summary.attention;
    if(count==0)continue;
@@ -499,6 +503,7 @@ public class MainActivity extends ComponentActivity {
    add(queueItems,label(heading+" · "+count,14,section==DownloadScreenModel.ATTENTION
            ?0xffffb4ab:0xff8ae9d0,true),10);
    for(int i=jobs.length()-1;i>=0;i--){
+    if(renderedJobs>=queueDisplayLimit)break;
     JSONObject job=jobs.optJSONObject(i);
     if(job==null)continue;
     String id=job.optString("id"),state=job.optString("state");
@@ -558,8 +563,11 @@ public class MainActivity extends ComponentActivity {
     }
     add(tile,actions,8);
     add(queueItems,tile,8);
+    renderedJobs++;
    }
+   if(renderedJobs>=queueDisplayLimit)break;
   }
+  if(summary.total()>renderedJobs){add(queueItems,label(t("Showing "+renderedJobs+" of "+summary.total()+" downloads to keep the screen responsive.","يتم عرض "+renderedJobs+" من "+summary.total()+" تحميل للحفاظ على سرعة الواجهة."),12,MUTED,false),10);add(queueItems,button(t("Show next 30","عرض 30 تحميل إضافي"),INPUT,()->{queueDisplayLimit+=30;queueFingerprint="";refreshQueue();}),6);}
  }
  private final Runnable queueTick=new Runnable(){public void run(){if(!destroyed&&!isFinishing()){DownloadService.activateDue(MainActivity.this);refreshQueue();ui.postDelayed(this,2500);}}};
  @Override protected void onResume(){super.onResume();DownloadService.ensureRunning(this);ui.removeCallbacks(queueTick);ui.post(queueTick);}
