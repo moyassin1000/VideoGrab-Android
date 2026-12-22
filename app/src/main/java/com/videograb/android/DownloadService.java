@@ -328,6 +328,31 @@ public class DownloadService extends Service {
         if ("resume".equals(action)) startService(context);
     }
 
+    static int removeAll(Context context) {
+        load(context);
+        ArrayList<String> cleanup = new ArrayList<>();
+        ArrayList<String> stopping = new ArrayList<>();
+        int count;
+        synchronized (LOCK) {
+            count = JOBS.size();
+            for (Job job : JOBS.values()) {
+                if ("running".equals(job.state) || "stopping".equals(job.state)) {
+                    job.stop = true;
+                    job.discard = true;
+                    stopping.add(job.id);
+                } else {
+                    cleanup.add(job.id);
+                }
+            }
+            JOBS.clear();
+            persist(context);
+        }
+        for (String id : stopping) Engine.stopAsync(id);
+        for (String id : cleanup) clean(new File(context.getFilesDir(), "queue/" + id));
+        refreshSchedule(context);
+        return count;
+    }
+
     static void pauseAll(Context context) {
         load(context);
         synchronized (LOCK) {
